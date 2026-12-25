@@ -29,7 +29,7 @@ Pick a station wagon, a sports car or a pickup truck. The sports car is quickest
 | Sound on or off | M | | pause menu |
 | Full screen | F | | pause menu |
 
-Full screen shows only where the browser allows it. If the view makes you queasy, tap **Shake** in the pause menu for a gentler one.
+If a browser won't allow full screen, the button says so and offers another way. If the view makes you queasy, tap **Shake** in the pause menu for a gentler one.
 
 Best runs are kept in your own browser. The game sends nothing anywhere.
 
