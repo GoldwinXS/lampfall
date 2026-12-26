@@ -11,7 +11,7 @@ You're at the top of a closed mountain pass, it's snowing hard, and the slope ab
 - **To the village:** a drive with an end, on three roads: dusk storm, moonlit ice and dawn blizzard. Go off the road and you start again a short way back.
 - **Into the storm:** a road with no end, new every run but always made to the same recipe, so distances can be compared. It starts dry under a clear sky and gets worse with every kilometre, with a few calm stretches to breathe in. One crash ends the run.
 
-Knocks leave their mark: a headlight can go out, the windscreen can crack, and a side window can break and let the wind and snow in. The car keeps going until you wreck it.
+Knocks leave their mark: a headlight can go out, the windscreen can crack, a side window can break and let the wind and snow in, and a bent wheel makes the car pull to one side. The car keeps going until you wreck it.
 
 Now and then the storm goes further, with lightning and thunder. The bolt button on the pause screen turns the flashes into a slow, dim glow. It starts switched on if your device asks for less motion.
 

@@ -31,7 +31,7 @@ const View = (() => {
   };
 
   V.step = dt => {
-    V.t += dt; const c = C, sp = c.speed; { const P = c.parts, o = [P.win[0], P.win[1], P.hole], st = cl(V.storm || 0); V.cold = damp(V.cold, min(1, (o[0] + o[1] + o[2]) * .6), .06, dt); o.forEach((q, i) => { V.du[i] = q ? min(1, V.du[i] + dt * (.006 + .035 * st) * (.4 + min(1, sp / 25))) : 0; }); } V.wheel = damp(V.wheel, c.steer * 5.6, 22, dt); V.hb = damp(V.hb, c.hb, 14, dt); V.shake = damp(V.shake, 0, 3.2, dt);
+    V.t += dt; const c = C, sp = c.speed; { const P = c.parts, o = [P.win[0], P.win[1], P.hole], st = cl(V.storm || 0); V.cold = damp(V.cold, min(1, (o[0] + o[1] + o[2]) * .6), .06, dt); o.forEach((q, i) => { V.du[i] = q ? min(1, V.du[i] + dt * (.006 + .035 * st) * (.4 + min(1, sp / 25))) : 0; }); } { const te = c.parts.toe, sh = abs(te) * sm(6, 22, sp) * (V.calm ? .4 : 1); V.wheel = damp(V.wheel, c.steer * 5.6 - te * .34 + sin(V.t * 31) * sh * .030, 22, dt); } V.hb = damp(V.hb, c.hb, 14, dt); V.shake = damp(V.shake, 0, 3.2, dt);
     // hands stay near ten to three, and shuffle once the wheel has gone too far round
     for (const i of [0, 1]) { const home = i ? .42 : 2.72, w = V.wheel, a = V.grip[i]; let want = home; const off = cl(w, -1.15, 1.15) - w; V.grip[i] = home - off * 0; const held = home; V.grip[i] = held; }
     V.slip = [cl(V.wheel, -.95, .95)]; V.grip[0] = 2.72 + (V.wheel - V.slip[0]); V.grip[1] = .42 + (V.wheel - V.slip[0]);
