@@ -68,11 +68,11 @@ const Places = (() => {
   // what the car can run into: [middle, heading, half width, half length]
   P.solid = s => { const p = T.snow && T.snow.cur; return p && p.on && abs(p.s - s) < 14 ? p : null; };
   P.show = (S, cam, dir, s) => { const Q = T.place, ok = (M, r) => { const dx = M[12] - cam[0], dz = M[14] - cam[2], d = hypot(dx, dz); return d < (r === 8 ? 420 : 300) && (d < r + 12 || (dx * dir[0] + dz * dir[2]) / d > .1 - r / d); }; for (const q of Q.gal) if (ok(q.M, 6)) R.put(q.lit ? M.galLamp : M.gal, q.M, q.lit ? 9 : 1, 0, 0, q.s * .31 % 1); for (const q of Q.still) if (ok(q.M, 12)) R.put(M[q.m], q.M, ...q.a);
-    for (const q of Q.lefts) if (ok(q.M, 6)) { R.put(Cab.m.parked, q.M, 1, 0, 1.6, q.id); if (q.on) R.put(M.pl, q.M, 5, 0, 0, 0); for (const w of CARS.wagon.wheels) R.put(Cab.m.parkedWheel, M4.mul(q.M, M4.pose(w[0], CARS.wagon.r, w[1], w[1] < 0 ? .35 : 0, 0, 0)), 1, 1, .8, 0); }
+    for (const q of Q.lefts) if (ok(q.M, 6)) { R.put(Cab.m.parked, q.M, 1, 0, 1.4, q.id); if (q.on) R.put(M.pl, q.M, 5, 0, 0, 0); for (const w of CARS.wagon.wheels) R.put(Cab.m.parkedWheel, M4.mul(q.M, M4.pose(w[0], CARS.wagon.r, w[1], w[1] < 0 ? .35 : 0, 0, 0)), 1, 1, .8, 0); }
     if (Q.grave && ok(Q.grave.M, 6)) { R.put(Cab.m.body, Q.grave.M, 1, 0, 2.6, 0); R.put(Cab.m.extra, Q.grave.M); R.put(M.beacon, Q.grave.M, 0, 0, 0, 0); }
     socks(S, P.G, ok);
     { const g = Q.gate; if (!g.bur && ok(g.M, 6)) { R.put(M.gate, g.M, 1, 1, .7, .3); R.put(M.gateLamp, g.M, 14 * max(...(g.k || [0])), 0, 0, 0); } }
     if (T.haz) for (const q of T.haz) if (q.fl && q.on > 0 && abs(q.s - s) < 230) { const W = q.fM || (q.fM = M4.pose(q.fl[0], q.fl[1], q.fl[2], q.id * 6, .16, .12)), z = max(1, abs(q.s - s) / 20) / (q.fz || 1); if (z !== 1) { for (let i = 0; i < 11; i++) if (i % 4 < 3) W[i] *= z; q.fz = (q.fz || 1) * z; } if (ok(W, 2)) R.put(M.flare, W, 60 * q.on, 1, 0, 0); }
-    if (T.snow) for (const p of T.snow.ploughs) { if (!p.on || abs(p.s - s) > 420) continue; const g = Math.atan(T.at(T.G, p.s)), W = M4.pose(p.p[0], p.p[1], p.p[2], p.h, p.dir * g, 0); if (ok(W, 8)) { R.put(M.plough, W, 22, 1, 1.6, 0); R.put(M.beacon, W, .8 + 60 * (p.k || 0), 0, 0, 0); } } };
+    if (T.snow) for (const p of T.snow.ploughs) { if (!p.on || abs(p.s - s) > 420) continue; const g = Math.atan(T.at(T.G, p.s)), W = M4.pose(p.p[0], p.p[1], p.p[2], p.h, p.dir * g, 0); if (ok(W, 8)) { R.put(M.plough, W, 22, 1, 1.4, 0); R.put(M.beacon, W, .8 + 60 * (p.k || 0), 0, 0, 0); } } };
   return P;
 })();
