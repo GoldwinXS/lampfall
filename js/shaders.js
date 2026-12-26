@@ -91,6 +91,8 @@ void main(){ vP=aP+uOff; vN=aN.xyz; vA=aR.z<90.?1.:aN.w; vH=aN.w*2.; vR=aR; vS=a
 F_HEAD + GLSL_LIGHT + `
 in vec3 vP; in vec3 vN; in vec4 vR; in vec4 vS; in float vA; in float vB; in float vH; out vec4 o;
 uniform sampler2D uSn,uCl,uRd,uRk,uTr; uniform float uFar;
+// snow running before the wind: wavering threads that come in waves. d: which way it blows, t: how far it has blown
+float stream(vec2 p,vec2 d,float t){ vec2 q=vec2(dot(p,d),dot(p,vec2(-d.y,d.x))); vec4 a=texture(uNz,vec2((q.x-t*.8)*.0071,q.y*.0173)); float y=q.y+(a.r-.5)*7.+(texture(uNz,vec2((q.x-t*.9)*.031,q.y*.043)).g-.5)*1.6; vec4 b=texture(uNz,vec2((q.x-t)*.026,y*.27)),c=texture(uNz,vec2((q.x-t*1.12)*.094,y*1.15)); float f=b.r*.46+b.g*.20+c.g*.34; return ss(.46,.72,f)*ss(.25,.70,a.b*.6+b.b*.4); }
 vec3 nm(vec4 t,float k){ return vec3((t.xy-.5)*2.*k,1.); }
 void main(){
   vec3 V=cam.xyz-vP; float D=length(V); V/=D; vec3 N=normalize(vN),Ng=N;
@@ -165,7 +167,10 @@ void main(){
   // single crystals catching the lamps
   if(spk>.01&&D<13.){ vec2 cw=w*110.; vec3 k=fract(sin(vec3(dot(floor(cw),vec2(127.1,311.7)),dot(floor(cw),vec2(269.5,183.3)),dot(floor(cw),vec2(419.2,371.9))))*43758.5453); vec3 H=normalize(L+V); float f=fract(k.x*17.+dot(H,(k-.5)*46.)); float tw=ss(.988,1.,f)*(1.-ss(.0,.45,length(fract(cw)-.5))); col+=E*tw*2.6*spk*(1.-ss(5.,13.,D)); }
   // dry snow streaming over the surface
-  float dr=fog.y; if(dr>.01){ vec2 wd=normalize(wind.xz+1e-3),q=vec2(dot(w,wd),dot(w,vec2(-wd.y,wd.x))); float tt=cam.w*length(wind.xz)*1.1; float f=texture(uNz,vec2((q.x-tt)*.011,q.y*.10+n1.r*.12)).r*texture(uNz,vec2((q.x-tt*1.25)*.027,q.y*.21)).g; f=ss(.24,.50,f)*dr*ss(.3,.8,Ng.y); col=mix(col,(E*.55+skH.rgb*skT.w*.6)*(1.-.85*csh),f*.6); }
+  // four thin layers, each a little higher and quicker than the last, so it has depth and slides over itself as you pass
+  if(fog.y>.01){ float up=ss(.3,.8,Ng.y),clear=1.; if(up>0.){ vec2 lean=V.xz/max(V.y,.07); float k0=fog.y*(1.-tC.w*.75),k1=tC.w,g0=0.,jt=texture(uNz,gl_FragCoord.xy/256.+fract(mis.y*vec2(5.13,2.71))).a; int m=D<45.?4:2;
+    for(int i=0;i<m;i++){ float fi=(float(i)+.1+.9*jt)/float(m),hh=.40*fi*fi; vec2 p=w+lean*hh; float d=0.; if(k0>.02) d+=stream(p,vec2(-.622,.783),av2.z*(1.+.35*fi))*k0; if(k1>.02) d+=stream(p,vec2(cos(hU.w),sin(hU.w)),av2.w*(1.+.35*fi))*k1*1.35; clear*=1.-min(.8,d*mix(.62,.34,fi)*4./float(m)); g0+=i==0?d:0.; }
+    col*=1.-.42*sat(g0)*up; col=mix(col,(E*.72+skH.rgb*skT.w*.80)*(1.-.85*csh),(1.-clear)*up*.88); } }
   o=vec4(col,1.);
 }`];
 
@@ -211,7 +216,9 @@ out vec3 vP; out vec3 vN; out vec2 vT; out float vA; out float vK; flat out vec4
 void main(){ vec3 q=aP; float f=aT.z; float sw=sin(cam.w*1.7+aA.w*.7+aC.w*.5+q.y*.35)*.5+sin(cam.w*4.3+aA.w+q.x*2.)*.22; q.xz+=normalize(wind.xz+1e-3)*(sw*.05+.05)*f*length(wind.xz)*.05*(.2+q.y*.05); vP=place(q); vN=turn(aN.xyz); vA=aN.w; vT=aT.xy; vK=aT.w; vD=aD; gl_Position=VP*vec4(vP,1.); }`,
 F_HEAD + GLSL_LIGHT + `
 in vec3 vP; in vec3 vN; in vec2 vT; in float vA; in float vK; flat in vec4 vD; out vec4 o; uniform sampler2D uAt; uniform float uCov;
-void main(){
+// trees come and go through a fine grid of dots, never all at once. w: the share left out, or, below nothing, the share left in
+float grid(vec2 p){ ivec2 g=ivec2(p)&3; int bx=g.x^g.y; return (float(((bx&1)<<3)|((g.y&1)<<2)|(bx&2)|((g.y&2)>>1))+.5)/16.; }
+void main(){ if(vD.w!=0.){ float g=grid(gl_FragCoord.xy); if(vD.w>0.?g<vD.w:g>=-vD.w) discard; }
   vec4 t=texture(uAt,vT); vec4 fz=texture(uNz,vT*21.); float al=t.a+(fz.g-.5)*.55; if(uCov>.5){ al=sat((al-.42)/max(fwidth(al),.02)+.5); if(al<.05) discard; } else if(al<.42) discard;
   vec3 V=cam.xyz-vP; float D=length(V); V/=D; vec3 N=normalize(vN); float bark=step(vK,.5);
   float edge=max(0.,vK-1.); float sn=ss(.40,.70,t.r*.85+(fz.b-.5)*.5+(vD.x-.5)*.35+.12-edge*.62-(1.-snw.y)*.62)*(1.-bark); vec3 K=mix(vec3(.018,.030,.020),vec3(.050,.066,.036),t.g)*(1.-bark)+bark*vec3(.060,.048,.040)*(.5+t.g); K=mix(K,vec3(.82,.85,.89)*(.50+.60*t.b),sn); if(bark>.5) K=mix(K,vec3(.8,.83,.87),snw.y*ss(.55,.75,t.r+dot(normalize(vN),-normalize(wind.xyz+1e-3))*.35));
@@ -354,6 +361,8 @@ void main(){ vec3 c;
 SH.glass = [FULL.replace('DEPTH', '0.'), F_HEAD + `
 in vec2 vT; out vec4 o; uniform sampler2D uT,uB,uDr,uNz; uniform mat4 uCI; uniform vec3 uEye; uniform vec4 uWi,uFz,uSn; // wiper phase, period, rain of flakes, buried; frost, crack, crack x, crack y; burst of snow, seconds since, snow lying on the glass, powder running up it
 float wiped(vec2 p,float px,float len,out float ed){ vec2 d=p-vec2(px,0.); float r=length(d),a=atan(d.y,d.x); float a0=.05,a1=1.74,m=(a0+a1)*.5,am=(a1-a0)*.5; ed=0.; if(r<.07||r>len||a<a0||a>a1) return 99.; float k=acos(clamp((m-a)/am,-1.,1.)),t=min(mod(uWi.x-k,6.2832),mod(uWi.x+k,6.2832))/6.2832*uWi.y; ed=ss(len-.012,len,r); return t; }
+// one small heap of snow to a square: how thick here, whether it is there at all, when it goes
+vec3 clod(vec2 p,float f,float k){ vec2 c=p*f+vec2(k*1.37,k*.71),i=floor(c); vec4 h=texelFetch(uNz,ivec2(mod(i*vec2(3.,7.)+k,vec2(textureSize(uNz,0)))),0); float r=.16+.30*fract(h.a*17.3); vec2 e=fract(c)-.5-(fract(h.xy*13.7)-.5)*(1.-2.*r); float d=length(e*vec2(1.,.82+.3*fract(h.b*9.)))/r; return vec3(sqrt(max(0.,1.-d*d)),fract(h.a*41.7),fract(h.g*23.1)); }
 void main(){ vec4 q=uCI*vec4(vT*2.-1.,1.,1.); vec3 d=normalize(q.xyz/q.w-uEye); vec3 n=vec3(0.,.8330,-.5533),t=vec3(0.,.5533,.8330); float k=dot(vec3(0.,.96,-1.02)-uEye,n)/dot(d,n); vec3 h=uEye+d*k; vec2 p=vec2(h.x,dot(h-vec3(0.,.96,-1.02),t)); float hw=mix(.72,.58,p.y/.77);
   bool scr=k>0.&&abs(p.x)<hw+.03&&p.y>-.02&&p.y<.80; vec2 of=vec2(0.); float wet=0.,edge=0.,rime=0.; float since=9.,e1,e2;
   if(scr){ float a=wiped(p,-.57,.62,e1),b=wiped(p,.00,.56,e2); since=min(a,b); float fresh=ss(.0,2.6,min(since,9.)); vec4 r=texture(uDr,p*vec2(1.7,1.55)+.13); vec4 r2=texture(uDr,p*vec2(3.1,2.9)+.61); float show=mix(ss(.55,.0,fresh)*-1.+fresh,1.,step(50.,since)); float m1=ss(.02,.12,r.z)*step(1.-show*.85*uWi.z,texture(uNz,floor(p*vec2(1.7,1.55)*14.+.13*14.)/61.).a),m2=ss(.02,.10,r2.z)*step(1.-show*.75*uWi.z,texture(uNz,floor(p*vec2(3.1,2.9)*31.)/97.+.3).a);
@@ -372,8 +381,12 @@ void main(){ vec4 q=uCI*vec4(vT*2.-1.,1.,1.); vec3 d=normalize(q.xyz/q.w-uEye); 
     float px=max(fwidth(p.x),.0008)*1.2,lie=ss(-px,px,th)*max(un,step(p.y,.03))*ss(.02,.22,lyt);
     vec2 fc=p*vec2(30.,29.)+nb*.6,fi=floor(fc); vec4 fh=texelFetch(uNz,ivec2(mod(fi*vec2(3.,7.)+11.,vec2(textureSize(uNz,0)))),0); float age=un>.5?1.:sat(since/max(.4,uWi.y)); float fl=step(.62,fh.a)*step(fract(fh.a*41.),.22*lyt*age)*ss(.17,.09,length(fract(fc)-.5-(fh.xy-.5)*.5)+(nc-.5)*.10);
     // a drift thrown over the bonnet: heavy at the foot, breaking into clumps higher up, gone with the next stroke
-    float bh=uSn.x*(.30+.50*na)-p.y*.95+(nb-.5)*.20+(nc-.5)*.07,bu=ss(-.015,.05,bh)*(un>.5?ss(1.0,.25,uSn.y):ss(-.10,.06,since-uSn.y+.02)*ss(1.6,.7,uSn.y));
-    float cv=max(lie,max(fl*.60,bu*.94)),tk=max(sat(th*70.),bu*sat(bh*3.)); // seen from inside with the light behind it: bright and thin at the edge, dim where it lies thick
+    // it lands as lumps, crumbs and dust, each its own small heap, and the wind carries them up the glass and off
+    float bu=0.,bt=0.; if(uSn.x>.01&&uSn.y<1.8){ float on=un>.5?1.:step(uSn.y-.02,since),up=uSn.y*uSn.y; vec2 b0=p+(vec2(nb,texture(uNz,p*4.3+.37).r)-.5)*.018+(vec2(nc,texture(uNz,p*13.+.41).r)-.5)*.007; float dn=uSn.x*(.80+.25*un)-p.y*1.05+(na-.5)*2.1+(nb-.5)*.5;
+      vec3 c0=clod(b0-vec2(0.,up*.020),11.,3.),c1=clod(b0-vec2(0.,up*.05),25.,17.),c2=clod(b0-vec2(0.,up*.11),58.,41.),c3=clod(b0-vec2(0.,up*.20),120.,67.);
+      float g0=c0.x*step(c0.y,dn*.62-.16)*ss(1.5,.9,uSn.y+c0.z*.5),g1=c1.x*step(c1.y,dn*.95-.10)*ss(1.15,.55,uSn.y+c1.z*.4),g2=c2.x*step(c2.y,dn*1.15)*ss(.85,.35,uSn.y+c2.z*.3),g3=c3.x*step(c3.y,dn*1.3+.05)*ss(.60,.20,uSn.y+c3.z*.3);
+      bt=max(g0,max(g1*.62,max(g2*.36,g3*.22)))*on; bu=ss(.0,.62,bt*(.85+.5*nc)); bu=max(bu,sat(dn*.9+.15)*.55*ss(.42,.0,uSn.y)*on); }
+    float cv=max(lie,max(fl*.60,bu*.96)),tk=max(sat(th*70.),.25+bt*.75*step(.001,bu)); // seen from inside with the light behind it: bright and thin at the edge, dim where it lies thick
     vec3 sc=(skH.rgb*skT.w*mix(1.25,.40,tk)+g*mix(.55,.14,tk)+vec3(.004))*(.90+.20*nc); c=mix(c,sc,cv*mix(.80,.97,tk)); }
   if(uFz.y>.01){ vec2 z=(p-uFz.zw)*vec2(1.,1.); float r=length(z),a=atan(z.y,z.x); float ray=abs(fract(a*2.7+texture(uNz,vec2(a*.4,r*.9)).r*1.2)-.5); float cr=ss(.040,.0,ray*r*2.2)*ss(uFz.y*.9,.0,r)+ss(.004,.0,abs(fract(r*14.+texture(uNz,z*3.).r)-.5)*.05)*ss(uFz.y*.42,.0,r)*step(.55,texture(uNz,vec2(a*2.,floor(r*14.)*.1)).a); cr=sat(cr); c=mix(c,g*.7+vec3(.02)+skH.rgb*skT.w,cr*.8); c+=g*ss(.10,.0,r)*.25*uFz.y; }
   if(uWi.w>0.){ float n=texture(uNz,p*.9+.2).r*.6+texture(uNz,p*3.7).g*.4,ht=scr?abs(p.x)*.5+(.8-p.y)*.35:.55; float cv=ss(1.02,.80,(1.-uWi.w)*1.5+n*.5-ht*.35); vec3 sn=(skH.rgb*.10+vec3(.0025))*(.5+n)*mix(1.,.30,uWi.w)+(scr?mix(vec3(.30,.36,.46),vec3(.62,.60,.55),exp(-length(p-vec2(0.,.05))*2.2))*(.42+.45*n+.35*texture(uNz,p*11.).b)*exp(-length((p-vec2(0.,.08))*vec2(.8,1.5))*1.7)*uWi.w:vec3(0.)); c=mix(c,sn,cv); }

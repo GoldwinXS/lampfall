@@ -21,7 +21,8 @@ Pick a station wagon, a sports car or a pickup truck. The sports car is quickest
 | --- | --- | --- | --- |
 | Steer | ← → or A D | left stick | wheel, left thumb |
 | Gas | ↑ or W | right trigger | Gas |
-| Brake, or reverse when stopped | ↓ or S | left trigger | Brake |
+| Brake | ↓ or S | left trigger | Brake |
+| Reverse | hold ↓ or S once stopped | hold left trigger once stopped | Reverse, shown when you're slow |
 | Handbrake | Space | A | (P) |
 | Inside or outside view | C | Y | camera |
 | Back to the last marker | R | pause menu | pause menu |
