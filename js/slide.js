@@ -1,9 +1,9 @@
 'use strict';
-// The mountain letting go. In a few stretches of the road the snow above breaks and comes down across the road behind you,
-// faster if you dawdle. Between them it is quiet. No drawing here.
+// The mountain letting go. The snow above breaks as you set off and comes down the road after you, all the way.
+// In some stretches it surges and is right behind. Between them it drops back as far as you can outrun it: a lead, and one you lose by dawdling. No drawing here.
 // S.f: how far along the road the front of it has come. S.gap: metres between it and the back of the car.
 function Slide(T) {
-  const S = this, n = T.n; Object.assign(S, { on: -1, st: 'calm', t: 0, f: -200, v: 0, gap: 999, near: 0, dust: 0, lumps: [], fails: 0, side: 1, drop: 0, over: 0, hold: 0, seen: 0, flow: 0, wave: 0 });
+  const S = this, n = T.n; Object.assign(S, { on: -1, st: 'calm', t: 0, f: -200, v: 0, gap: 999, near: 0, dust: 0, lumps: [], fails: 0, side: 1, drop: 0, over: 0, hold: 0, heat: 0, far: 0, slip: 0, seen: 0, flow: 0, wave: 0 });
   // --- how fast this road can sensibly be driven, metre by metre
   const P = T.par = new Float32Array(n); for (let i = 0; i < n; i++) { let k = 0; for (let j = -3; j <= 3; j++) k = max(k, abs(T.K[cl(i + j, 0, n - 1)])); P[i] = min(31, sqrt(((T.ice(i) > .4 ? .19 : T.bare(i) > .8 ? .9 : .60) * .74 + abs(T.BANK[i])) * 9.8 / max(k, .0028))); }
   for (let i = n - 2; i >= 0; i--) { const a = max(.25, (T.ice(i) > .4 ? .15 : .55) * 9.8 * .6 + T.G[i] * 9.8 * .8); P[i] = min(P[i], sqrt(P[i + 1] * P[i + 1] + 2 * a)); }
@@ -13,21 +13,30 @@ function Slide(T) {
   const R = S.runs = []; if (T.far) { for (const q of T.far.slides) if (q[0] < n - 400) R.push([q[0], min(n - 200, q[1]), q[2]]); } else { const p = Z('pass'), h = Z('swing'), f = Z('forest'), e = Z('steep'), g = T.gal; R.push([0, min(p[1] - 55, 400), .74]); if (g) R.push([max(p[1] + 45, g[0] - 300), g[0] + 4, .92, 'gal']); R.push([h[0] + 70, h[1] - 90, .92]); const m = (T.meet || f[0]) + 190; R.push([m, min(m + 470, f[1] - 90), .90]); R.push([e[0] + 25, e[1] + 130, .98]); }
   const upSide = s => -sign(T.at(T.SIDE, s) || 1);
   S.runAt = s => R.findIndex(r => s >= r[0] && s < r[1]);
+  const END = T.far ? 1e9 : R[R.length - 1][1], g0 = T.gal && !T.far ? T.gal[0] : 1e9, g1 = T.gal && !T.far ? T.gal[1] : 1e9; S.end = END;
   // put it where it belongs when a drive starts or starts again
-  S.reset = (s, ev) => { S.lumps.length = 0; S.over = 0; S.near = 0; S.wave = 0; const i = S.runAt(s); if (i < 0) { S.on = -1; S.st = 'calm'; S.f = -999; S.gap = 999; S.dust = 0; S.v = 0; return; } if (S.on !== i || S.last !== i) S.fails = S.last === i ? S.fails : 0; S.last = i; S.on = i; S.st = i === 0 && s < 80 ? 'crack' : 'run'; S.t = 0; S.f = i === 0 && s < 80 ? s - 112 : s - 95; S.v = 0; S.hold = S.st === 'run' ? .8 : 0; S.dust = 1; S.side = upSide(s); };
-  S.failed = () => { if (S.on >= 0) { S.last = S.on; S.fails++; } };
-  S.start = (i, s, ev) => { S.on = i; if (S.last !== i) S.fails = 0; S.last = i; S.st = 'crack'; S.t = 0; S.f = s - 105; S.v = 0; S.side = upSide(s); ev.push({ k: 'crack', i }); };
+  S.reset = (s, ev) => { S.lumps.length = 0; S.over = S.near = S.far = S.wave = S.slip = S.t = S.v = 0; const i = S.runAt(s), top = s < 80; if (s >= END) { S.on = -1; S.st = 'calm'; S.f = -999; S.gap = 999; S.dust = 0; return; } if (S.last !== i) S.fails = 0; S.last = i; S.on = i; S.st = top ? 'crack' : 'run'; S.f = s - (top ? 100 : 105); S.hold = top ? 0 : .8; S.dust = 1; S.heat = i < 0 ? 0 : 1; S.side = upSide(s); if (S.f < g1 + 2 && s > g1) S.f = min(s - 60, g1 + 2); };
+  S.failed = () => { S.fails++; };
   const lump = (s, u, v, r) => { const p = T.pos(cl(s, 0, n - 2), u), h = T.at(T.H, s), f = [sin(h), -cos(h)], sd = S.side; S.lumps.push({ p: [p[0], p[1] + 1 + random() * 2.5, p[2]], v: [f[0] * v - cos(h) * sd * (2 + random() * 4), random() * 3, f[1] * v - sin(h) * sd * (2 + random() * 4)], r, a: random() * 6, b: random() * 6, w: v / r * .5, t: 0, s }); };
-  let la = 0; S.step = (dt, G) => { const c = G.c, ev = G.ev; S.t += dt;
-    if (S.st === 'calm') { S.gap = 999; S.near = damp(S.near, 0, 1.2, dt); S.dust = damp(S.dust, 0, .3, dt); if (G.mode === 'drive' && !G.lost) for (let i = 0; i < R.length; i++) if (i !== S.on && c.s > R[i][0] && c.s < R[i][0] + 60 && i > (S.done === undefined ? -1 : S.done)) { S.start(i, c.s, ev); break; } }
-    else { const r = R[S.on]; S.side = damp(S.side, upSide(max(0, S.f)), 1.2, dt);
-      if (S.st === 'crack') { S.dust = damp(S.dust, 1, 1.4, dt); S.f += dt * 4; if (S.t > (S.on === 0 ? 1.4 : 1.5)) { S.st = 'run'; S.t = 0; ev.push({ k: 'roar', i: S.on }); } }
-      else if (S.st === 'run') { if (S.hold > 0) S.hold -= dt; else { const g = S.gap, m = pow(.92, min(5, S.fails)); let v = T.at(P, max(0, S.f)) * r[2] * m; v = max(v, 6.5) * (g > 30 ? mix(1, 1.75, sm(30, 80, g)) : mix(.88, 1, sm(14, 30, g))); if (g < 26 && !G.lost) v = min(v, max(c.speed + mix(.9, 3.2, sm(8, 26, g)), 5.5)); if (g > 52 && !G.lost) v = max(v, min(36, c.speed + (g - 52) * .14)); if (r[3] === 'gal' && T.roofed(c.s) > .5) v = max(v, c.speed + 7); S.v = damp(S.v, v, 1.6, dt); }
-        S.f += S.v * dt; if (S.f > r[1]) { S.f = r[1]; S.st = 'end'; S.t = 0; S.done = S.on; S.last = -1; S.fails = 0; ev.push({ k: 'spent', i: S.on, kind: r[3] }); } }
+  let la = 0; S.step = (dt, G) => { const c = G.c, ev = G.ev; S.t += dt; S.gap = c.s - 2.2 - S.f;
+    if (S.st === 'calm') { S.gap = 999; S.near = damp(S.near, 0, 1.2, dt); S.far = damp(S.far, 0, 1, dt); S.dust = damp(S.dust, 0, .3, dt); }
+    else { S.side = damp(S.side, upSide(max(0, S.f)), 1.2, dt); const i = S.runAt(c.s); if (i !== S.on && G.mode === 'drive' && !G.lost) { if (i >= 0) { S.last = i; S.fails = 0; ev.push({ k: 'crack', i, far: S.gap }); S.wave = 1.5; } S.on = i; }
+      S.heat = damp(S.heat, i >= 0 ? 1 : 0, i >= 0 ? .9 : .5, dt); S.wave = max(0, S.wave - dt); S.slip = c.speed > 14 ? 5 : max(0, S.slip - dt);
+      if (S.st === 'crack') { S.f += dt * 4; if (S.t > 1.4) { S.st = 'run'; S.t = 0; ev.push({ k: 'roar', i: 0 }); } }
+      else if (S.st === 'run') { const g = S.gap, under = c.s > g0 - 4 && c.s < g1 + 46;
+        if (S.hold > 0) S.hold -= dt; else if (S.f < 0 && g < 40 && (G.go || 0) < .5 && S.t < 16) S.v = damp(S.v, 0, 1.2, dt); // it lets a newcomer find the pedal
+        else { const m = pow(.92, min(5, S.fails)), r = i >= 0 ? R[i] : null, calm = T.far ? T.far.calm(c.s) : 0, P0 = T.at(P, max(0, S.f)), near = mix(.88, 1, sm(14, 30, g));
+          const hot = max(P0 * (r ? r[2] : .9) * m, 6.5) * (g > 30 ? mix(1, 1.75, sm(30, 80, g)) : near), cap = mix(T.far ? mix(105, 170, sm(1200, 2600, c.s)) : 170, 280, calm), easy = max(13, P0 * mix(.74, .60, calm) * m) * near * mix(.62, 1, sm(60, 700, c.s - G.from + (T.far ? 0 : 700)));
+          let v = mix(easy, hot, r ? 1 : 0); if (g < 26 && !G.lost) v = min(v, max(c.speed + mix(.9, 3.2, sm(8, 26, g)), 5.5)); { const k = r ? 52 : cap; if (g > k && !G.lost) v = max(v, min(r ? 36 : 40, c.speed + (g - k) * .14)); }
+          if (c.speed < 9 && S.slip > 0 && !G.lost) v *= .62; // a spin costs you some of the lead, not all of it
+          if (r && r[3] === 'gal' && T.roofed(c.s) > .5) v = max(v, c.speed + 7); S.v = damp(S.v, v, 1.6, dt); }
+        if (S.hold <= 0) S.f += S.v * dt;
+        // the gallery: the roof takes it, and it lands on the road again behind you on the other side. Stay inside too long and it finds its way in
+        if (S.f > g0 + 4 && S.f < g1) { if (c.s > g1 + 42) { S.f = g1 + 2; S.v = 9; ev.push({ k: 'roar', i }); S.wave = 1; } else { if (!S.took) { S.took = 1; S.tk = 0; ev.push({ k: 'spent', i, kind: 'gal' }); } S.tk += dt; S.f = min(S.f, g0 + 4 + max(0, S.tk - 14) * 7); } } else S.took = 0;
+        if (S.f > END) { S.f = END; S.st = 'end'; S.t = 0; ev.push({ k: 'spent', i }); } }
       else { S.v = damp(S.v, 0, 1.1, dt); S.f += S.v * dt * .4; S.dust = damp(S.dust, 0, .22, dt); if (S.t > 9) { S.st = 'calm'; S.on = -1; } }
-      S.gap = c.s - 2.2 - S.f; if (abs(c.s - S.f) > 400) S.gap = 999; const nr = S.st === 'run' ? sm(75, 4, S.gap) : S.st === 'crack' ? .25 : sm(60, 0, S.gap) * max(0, 1 - S.t / 3.5); S.near = damp(S.near, nr, 3, dt);
-      // the roof of the gallery takes it: for a while it pours past the open side
-      const gl = T.gal && r[3] === 'gal' && S.f > r[0]; S.over = damp(S.over, gl && T.roofed(c.s) > .5 && (S.st === 'run' || S.st === 'end' && S.t < 6) ? 1 : 0, 2.2, dt);
+      S.gap = c.s - 2.2 - S.f; const nr = S.st === 'run' ? sm(75, 4, S.gap) : S.st === 'crack' ? .25 : sm(60, 0, S.gap) * max(0, 1 - S.t / 3.5); S.near = damp(S.near, nr, 3, dt); S.far = damp(S.far, S.st === 'end' ? max(0, 1 - S.t / 5) * .5 : sm(330, 40, S.gap), 2, dt);
+      S.over = damp(S.over, S.took && T.roofed(c.s) > .5 ? 1 : 0, 2.2, dt);
       if (S.st === 'run' && !G.lost && G.mode === 'drive' && S.gap < .4) { S.failed(); G.lose('buried'); } }
     S.flow += S.v * dt;
     // blocks thrown ahead of it
