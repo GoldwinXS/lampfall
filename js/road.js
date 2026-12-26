@@ -19,7 +19,7 @@ function Road(...a) { const it = roadJob(this, ...a); while (!it.next().done); }
 // the same work a slice at a time: every yield is a place to stop for this frame
 function* roadJob(T, seed = 1, wx = {}, zones = ZONES) { // wx: the weather. ice, deep, storm: how much of each, 1 is ordinary
   const rnd = rngOf(seed * 977 + 13), off = seed * 41.3, A = wx.far; T.far = A || null; // far: curves along an endless road
-  T.seed = seed; T.zones = zones;
+  T.seed = seed; T.zones = zones; T.wx = wx;
 
   // --- the bare mountain. w is how far down the fall line you are
   const edges = [0]; // where each zone starts, in w
@@ -155,6 +155,7 @@ function* roadJob(T, seed = 1, wx = {}, zones = ZONES) { // wx: the weather. ice
   // --- drifts: the same wind drops its snow in the lee of the banks, in tongues that reach across the road. Around one or through it
   T.drifts = []; const DI = new Int16Array(n).fill(-1), into = (s, r) => T.gapNear(s) && T.inGap(T.gapNear(s), s) > 0 ? T.gapNear(s).to : abs(T.SIDE[s]) > .16 ? -sign(T.SIDE[s]) : noise(s / 240, seed + 60) < .5 ? 1 : -1;
   if (!A && wx.wild) { const r = rngOf(seed * 23 + 8); let s = 118; while (s < T.valley + (A ? 420 : 0) && s < n - 160) { const op = min(1.4, T.open(s) * T.wild(s) * (wx.deep > 1 ? 1.35 : 1)); s += 5; if (r() > op * .34) continue; let bad = T.slumpNear(s, 27) || T.roofed(s - 12) > 0 || T.roofed(s + 12) > 0 || T.meet && abs(s - T.meet) < 60 ? 1 : 0; for (let j = -24; j < 16 && !bad; j += 4) { const q = cl(s + j, 0, n - 1); if (HP[q] || abs(K[q]) > .030 || T.ice(q) > .35) bad = 1; } if (bad) continue; const g = T.gapNear(s), ing = g && T.inGap(g, s) > 0, to = ing ? g.to : abs(T.SIDE[s]) > .16 ? -sign(T.SIDE[s]) : noise(s / 240, seed + 60) < .5 ? 1 : -1, big = r(), full = big > .86 && r() < .5; T.drifts.push({ s, side: -to, h: full ? .13 + r() * .06 : .14 + big * .20, l: 2.6 + r() * 2.4 + big * 1.4, reach: full ? 1.2 : .34 + r() * .30, k: (r() - .5) * .7 }); s += mix(46, 17, min(1, op)) + r() * 16; } T.drifts.forEach((d, i) => { for (let q = max(0, floor(d.s - 9)); q <= min(n - 1, d.s + 9); q++) DI[q] = i; }); }
+  T.driftMap = () => { DI.fill(-1); T.drifts.forEach((d, i) => { for (let q = max(0, floor(d.s - 9)); q <= min(n - 1, d.s + 9); q++) DI[q] = i; }); };
   T.driftAt = s => { const i = DI[cl(s | 0, 0, n - 1)]; return i < 0 ? null : T.drifts[i]; };
   T.drift = (s, u) => { const d = T.driftAt(s); if (!d) return 0; const hw = T.at(T.HW, s), a = u * d.side, tip = hw - d.reach * 2 * hw, k = (s - d.s - (hw - a) * d.k) / (d.l * mix(.45, 1, sm(tip, hw, a))); if (abs(k) > 1.25) return 0; const e = a - tip + (noise(s * .7, d.s) - .5) * .8, f = sm(0, 1.9, e) * mix(.72, 1.15, sm(tip, hw, a)) * (k < 0 ? sm(-1.2, -.1, k) : sm(1.2, .35, k)); return f <= 0 ? 0 : d.h * f * (1 + .22 * (noise(s / .9, u / 2.2 + d.s) - .5)); };
 
@@ -216,5 +217,6 @@ function* roadJob(T, seed = 1, wx = {}, zones = ZONES) { // wx: the weather. ice
   // on the road with no end all of this is dealt out from a recipe instead, once the road itself is known
   yield; if (A) { DEAL = yield* A.plan(T); const r = rngOf(A.run * 23 + 8); for (const s of DEAL.gusts) T.gaps.push({ s0: s, s1: s + 62, to: abs(T.SIDE[s + 30]) > .16 ? -sign(T.SIDE[s + 30]) : r() < .5 ? 1 : -1, t: r() * 7 });
     for (const s of DEAL.drifts) { const big = r(), full = big > .86 && r() < .5; T.drifts.push({ s, side: -into(s), h: full ? .13 + r() * .06 : .14 + big * .20, l: 2.6 + r() * 2.4 + big * 1.4, reach: full ? 1.2 : .34 + r() * .30, k: (r() - .5) * .7 }); } T.drifts.forEach((d, i) => { for (let q = max(0, floor(d.s - 9)); q <= min(n - 1, d.s + 9); q++) DI[q] = i; }); T.sites = DEAL.sites; T.owed = DEAL.left; }
+  T.rut = (s, u) => ({ q: (abs(u) - .8) * sign(u), k: 1 }); if (typeof Snow !== 'undefined' && !wx.probe && (A || wx.storm !== undefined)) { yield; T.snow = new Snow(T); }
   { let a = 1e9, b = -1e9, c = 1e9, d = -1e9; for (let i = 0; i < n; i++) { a = min(a, X[i]); b = max(b, X[i]); c = min(c, Z[i]); d = max(d, Z[i]); } T.bounds = [a, b, c, d]; }
 }

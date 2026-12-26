@@ -13,6 +13,8 @@ You're at the top of a closed mountain pass, it's snowing hard, and the slope ab
 
 In both, the avalanche is behind you all the way. Drive well and you earn a lead. Dawdle and you lose it. You can see it in the mirror and on the map on the dashboard.
 
+Read the snow. Some of it is trodden, some is fresh and deep, and some lies on only half the road. Ploughs work the pass both ways: behind one there is a lane of bare road, ahead of it a night's snow, and it soon builds up again.
+
 Knocks leave their mark: a headlight can go out, the windscreen can crack, a side window can break and let the wind and snow in, and a bent wheel makes the car pull to one side. The car keeps going until you wreck it.
 
 Now and then the storm goes further, with lightning and thunder. The bolt button on the pause screen turns the flashes into a slow, dim glow. It starts switched on if your device asks for less motion.

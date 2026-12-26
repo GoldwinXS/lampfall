@@ -18,6 +18,7 @@ const FIELDS = [
   ['vec4', 'av'], ['vec4', 'av2'], // the slide: how far along the road, how deep, which side it comes from, seconds; how far it has flowed, how near
   ['vec4', 'bol'],   // lightning: which way, how bright the stroke, which stroke, how far the glow of it fills the cloud
   ['vec4', 'hel'],   // how far into the worst of the storm
+  ['vec4', 'rwy'],   // the lanes: where the strip of road that uRw holds begins, and how much of it a metre is
   ['vec4', 'cP'],    // our own car: middle, and whether it shades the ground
   ['vec4', 'LP', NL], ['vec4', 'LC', NL]
 ];
@@ -92,7 +93,7 @@ void main(){ vP=aP+uOff; vN=aN.xyz; vA=aR.z<90.?1.:aN.w; vH=aN.w*2.; vR=aR; vS=a
   gl_Position=VP*vec4(vP,1.); }`,
 F_HEAD + GLSL_LIGHT + `
 in vec3 vP; in vec3 vN; in vec4 vR; in vec4 vS; in float vA; in float vB; in float vH; out vec4 o;
-uniform sampler2D uSn,uCl,uRd,uRk,uTr; uniform float uFar;
+uniform sampler2D uSn,uCl,uRd,uRk,uTr,uRw; uniform float uFar;
 // snow running before the wind: wavering threads that come in waves. d: which way it blows, t: how far it has blown
 float stream(vec2 p,vec2 d,float t){ vec2 q=vec2(dot(p,d),dot(p,vec2(-d.y,d.x))); vec4 a=texture(uNz,vec2((q.x-t*.8)*.0071,q.y*.0173)); float y=q.y+(a.r-.5)*7.+(texture(uNz,vec2((q.x-t*.9)*.031,q.y*.043)).g-.5)*1.6; vec4 b=texture(uNz,vec2((q.x-t)*.026,y*.27)),c=texture(uNz,vec2((q.x-t*1.12)*.094,y*1.15)); float f=b.r*.46+b.g*.20+c.g*.34; return ss(.46,.72,f)*ss(.25,.70,a.b*.6+b.b*.4); }
 vec3 nm(vec4 t,float k){ return vec3((t.xy-.5)*2.*k,1.); }
@@ -124,23 +125,26 @@ void main(){
     // --- the driven surface
     float on=(1.-ss(-.55,.12,e+(l1.z-.5)*.8))*(1.-max(vB,slp));
     if(on>0.){
-      float mid=(texture(uNz,vec2(s*.0039,.37)).r-.5)*.5, du=abs(abs(u-mid)-.78), rut=1.-ss(.10,.27,du+(texture(uNz,vec2(s*.09,u*.3)).g-.5)*.16), rut2=exp(-pow(abs(abs(u-mid)-1.05),2.)*30.)*.5;
-      rut=sat(rut+rut2*.6); float wob=texture(uNz,vec2(s*.035,u*.16)).g, wear=texture(uNz,vec2(s*.012,u*.05+.5)).r;
+      // how the snow lies here, lane by lane (snow.js): cov 0 is scraped to the tarmac, .5 trodden, 1 fresh
+      float rx=(s-rwy.x)*rwy.y; vec4 q0=texture(uRw,vec2(rx,.25)),q1=texture(uRw,vec2(rx,.75)); if(rwy.y<=0.||rx<0.||rx>1.){ q0=vec4(.5,.5,.5,0.); q1=vec4(1.,.5,0.,.5); }
+      float shp=q0.w,cu=u-(q0.z-.5)*6.-(texture(uNz,vec2(s*.013,.71)).r-.5)*mix(2.2,.25,shp)-(texture(uNz,vec2(s*.21,u*.12)).g-.5)*mix(1.1,.22,shp),le=mix(.55,.07,shp),lane=ss(-le,le,cu),cov=mix(q0.x,q0.y,lane),clr=ss(.36,.10,cov),frs=ss(.60,.95,cov),edg=exp(-pow(cu/mix(.45,.20,shp),2.))*shp*abs(q0.x-q0.y);
+      float mid=(texture(uNz,vec2(s*.0039,.37)).r-.5)*.5+(q1.y-.5)*6.*q1.x; float ud=u-sign(u)*q1.w*8.*.48,dd=q1.z; if(dd>q1.x) mid=u-ud; float trk=max(q1.x,dd)*ss(.22,.45,cov); float du=abs(abs(u-mid)-.78), rut=1.-ss(.10,.27,du+(texture(uNz,vec2(s*.09,u*.3)).g-.5)*.16), rut2=exp(-pow(abs(abs(u-mid)-1.05),2.)*30.)*.5;
+      rut=sat(rut+rut2*.6)*trk; float wob=texture(uNz,vec2(s*.035,u*.16)).g, wear=texture(uNz,vec2(s*.012,u*.05+.5)).r;
       vec4 r1=texture(uRd,vec2(s*.25,u*.25)),r2=texture(uRd,vec2(s*.071+.3,u*.36));
       vec4 mk=texture(uTr,vec2(s/164.,u/14.+.5)); float mark=mk.r*step(abs(u),7.);
-      float deep=clamp(vS.z,0.,1.6),grit=sat(-vS.z), loose=sat(deep*(1.2-rut*.8)+(1.-rut)*.80-.20-rut*.25+(wob-.5)*.8)*(1.-grit*.75);
+      float deep=max(clamp(vS.z,0.,1.6)*(1.-clr),frs*1.05),grit=sat(-vS.z)*(1.-frs*.9), loose=sat(deep*(1.2-rut*.8)+(1.-rut)*.80-.20-rut*.25+(wob-.5)*.8+edg*1.2+frs*.5)*(1.-grit*.75)*(1.-clr*(1.-edg));
       vec2 gr=(r1.xy-.5)*mix(.75,1.25,rut)*near+(r2.xy-.5)*.5; gr=mix(gr,(l2.yx-.5)*1.1*near+g*.6,loose*.85);
       // packed snow greys where tyres polish it and dirt collects
       float pack=sat(rut*(1.-deep*.7)*.95+mark*.55); vec3 ar=mix(mix(vec3(.80,.82,.85),vec3(.60,.63,.68),snw.x<1.15?.5:1.),vec3(.185,.195,.21)*(.65+.65*r1.b),pack*(.82+.18*wear)); ar*=.86+.22*r2.b; ar=mix(ar,vec3(.87,.89,.92)*(.84+.25*l2.z),loose*.85*(1.-mark*.6));
-      { float sx=abs(u-mid)-.78; float lip=exp(-pow((abs(sx)-.17)/.07,2.)); gr.y-=sign(u-mid)*sign(sx)*lip*(1.05+.6*deep)*(.7+.6*r1.b); ar*=1.-.35*exp(-pow((abs(sx)-.12)/.045,2.))*(1.-loose*.5); } float ar_ao=mix(.86+.14*r1.b,.60+.45*l2.z,loose);
+      { float sx=abs(u-mid)-.78; float lip=exp(-pow((abs(sx)-.17)/.07,2.))*trk; gr.y+=edg*sign(cu)*(q0.x<q0.y?-1.:1.)*2.2; gr*=1.-frs*.35; { float bl=texture(uCl,vec2(s*.05,u*.05)).z; ar*=1.+frs*(bl-.5)*.22; } gr.y-=sign(u-mid)*sign(sx)*lip*(1.05+.6*deep)*(.7+.6*r1.b); ar*=1.-.35*trk*exp(-pow((abs(sx)-.12)/.045,2.))*(1.-loose*.5); } float ar_ao=mix(.86+.14*r1.b,.60+.45*l2.z,loose);
       // sand and stone chips thrown on the turns
       if(grit>.01){ vec2 q1=mat2(.83,.56,-.56,.83)*vec2(s,u),q2=mat2(.36,-.93,.93,.36)*vec2(s,u); float gb=texture(uNz,vec2(s*.021,u*.11)).r*.6+texture(uNz,q2*.093).g*.4; vec2 gq=q1*9.,gi=mod(floor(gq),289.),gf=fract(gq)-.5; vec3 gh=fract(vec3(gi.xyx)*vec3(.1031,.1030,.0973)); gh+=dot(gh,gh.yzx+33.33); gh=fract((gh.xxy+gh.yzz)*gh.zyx); float gn=step(.45,gh.x)*ss(.05+.22*gh.y,.02,length((gf-(gh.yz-.5)*.6)*vec2(1.,1.+gh.z))); float gk=gn*grit*near*near*ss(.30,.60,gb+rut*.12),gm=grit*ss(.28,.72,gb+rut*.18+(r2.b-.5)*.3); ar=mix(ar,ar*vec3(.76,.66,.55),gm*.6); ar=mix(ar,vec3(.24,.195,.15),gk*.75); }
       // worn through to tarmac
-      float bare=vS.y; tar=ss(.52,.70,bare*(.50+.62*rut)+(wob-.5)*.42+(r1.b-.5)*.30+(n1.b-.5)*.22); vec3 at=vec3(.040,.042,.046)*(.7+.7*r2.a); ar=mix(ar,at,tar); gr=mix(gr,(r1.xy-.5)*.20,tar); { // paint on the road, worn, and gone where the snow lies
+      float bare=vS.y; tar=ss(.52,.70,bare*(.50+.62*rut)+(wob-.5)*.42+(r1.b-.5)*.30+(n1.b-.5)*.22)*(1.-frs); { float stk=texture(uNz,vec2(s*.010,u*1.7)).r*.6+texture(uNz,vec2(s*.05,u*.5+.3)).g*.4; tar=max(tar,clr*ss(.22,.46,stk-(1.-clr)*.35+.10)*(1.-edg)); } vec3 at=vec3(.040,.042,.046)*(.7+.7*r2.a); ar=mix(ar,at,tar); gr=mix(gr,(r1.xy-.5)*.20,tar); { // paint on the road, worn, and gone where the snow lies
         float wn=ss(.30,.62,r1.b*.5+n1.b*.6)*tar,px=max(fwidth(u),.012),ec=e+.38; float ln=(1.-ss(.055,.055+px,abs(ec)))*.75; float cl=(1.-ss(.06,.06+px,abs(u)))*(1.-ss(3.,3.25,mod(s,9.)))*step(2.4,-e); ar=mix(ar,vec3(.55,.55,.52),ln*wn*snw.w); ar=mix(ar,vec3(.62,.40,.05),cl*wn*snw.w); ar=mix(ar,ar*vec3(1.45,1.42,1.38),(1.-snw.z)*tar); }
       rough=mix(.75,mix(.62,.23+.25*n1.g,snw.z),tar); ar_ao=mix(ar_ao,1.,tar);
       // glazed ice: dark, smooth, with bubbles and trapped white
-      ice=ss(.32,.62,vS.x+(wob-.5)*.55+(rut-.4)*.12); float fros=ss(.45,.8,texture(uNz,w*.33).g*.6+r1.b*.5); ar=mix(ar,mix(vec3(.10,.125,.145),vec3(.42,.46,.50),fros*.75),ice*(1.-mark*.15)); gr=mix(gr,(r2.yx-.5)*.10+(r1.xy-.5)*.10*fros,ice); rough=mix(rough,.075+.20*fros,ice); ar_ao=mix(ar_ao,1.,ice);
+      ice=ss(.32,.62,vS.x+(wob-.5)*.55+(rut-.4)*.12)*(1.-clr); float fros=ss(.45,.8,texture(uNz,w*.33).g*.6+r1.b*.5); ar=mix(ar,mix(vec3(.10,.125,.145),vec3(.42,.46,.50),fros*.75),ice*(1.-mark*.15)); gr=mix(gr,(r2.yx-.5)*.10+(r1.xy-.5)*.10*fros,ice); rough=mix(rough,.075+.20*fros,ice); ar_ao=mix(ar_ao,1.,ice);
       // our own tyre marks: a pressed groove with a lip
       float ed=(mk.b-.5)*2.; gr.y+=ed*mix(1.1,2.7,loose)*step(abs(u),7.); ar*=1.-mark*mix(.10,.36,loose); ar=mix(ar,ar*vec3(.80,.90,1.08),mark*loose*.6); ar_ao*=1.-mark*loose*.35;
       alb=mix(alb,ar,on); g=mix(g,gr,on); ao=mix(ao,vA*ar_ao,on); wrap=mix(wrap,.07,on); ice*=on; tar*=on; spk*=1.-on*.75*(1.-loose);

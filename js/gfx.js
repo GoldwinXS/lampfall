@@ -79,7 +79,7 @@ const R = (() => {
     B.f = gl.createBuffer(); gl.bindBuffer(gl.UNIFORM_BUFFER, B.f); gl.bufferData(gl.UNIFORM_BUFFER, U.byteLength, gl.DYNAMIC_DRAW); gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, B.f); B.none = gl.createVertexArray();
     noiseTextures(); bakeTextures(small);
     T.sh = tex(1024, 1024, { depth: 1, cmp: 1 }); FB.sh = fbo(null, T.sh); gl.drawBuffers([gl.NONE]); gl.readBuffer(gl.NONE);
-    T.tr = tex(2048, 256, { repS: 1 }); FB.tr = fbo(T.tr); wipe();
+    T.rw = tex(512, 2, {}); T.tr = tex(2048, 256, { repS: 1 }); FB.tr = fbo(T.tr); wipe();
     { const N = 46000, a = new Float32Array(N * 4), r = rngOf(3); for (let i = 0; i < a.length; i++) a[i] = r(); B.fl = gl.createVertexArray(); B.flN = N; gl.bindVertexArray(B.fl); buf(a); attr(0, 4, gl.FLOAT, false, 16, 0, 1); }
     B.puff = stream(900, 2); T.mi = tex(384, 108, { hdr: 1 }); T.md = tex(384, 108, { depth: 1, near: 1 }); FB.mi = fbo(T.mi, T.md); T.m2 = tex(384, 108, { hdr: 1 }); FB.m2 = fbo(T.m2); T.no = tex(2, 2, {});
     { const n = 128 * 6, o = B.mark = { vao: gl.createVertexArray(), d: new Float32Array(n * 4), max: n }; gl.bindVertexArray(o.vao); o.b = buf(o.d.byteLength, gl.ARRAY_BUFFER, gl.DYNAMIC_DRAW); attr(0, 4, gl.FLOAT, false, 16, 0); gl.bindVertexArray(null); }
@@ -105,10 +105,12 @@ const R = (() => {
 
   const resolve = depth => { if (!FB.ms) return; gl.bindFramebuffer(gl.READ_FRAMEBUFFER, FB.ms); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, FB.c); gl.blitFramebuffer(0, 0, W, H, 0, 0, W, H, gl.COLOR_BUFFER_BIT, gl.NEAREST); if (depth) gl.blitFramebuffer(0, 0, W, H, 0, 0, W, H, gl.DEPTH_BUFFER_BIT, gl.NEAREST); gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0, gl.DEPTH_ATTACHMENT]); };
 
+  // how the snow lies, lane by lane: see snow.js
+  const lanes = b => { gl.activeTexture(gl.TEXTURE9); gl.bindTexture(gl.TEXTURE_2D, T.rw); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 512, 2, gl.RGBA, gl.UNSIGNED_BYTE, b); };
   // the mirror: the same world the other way, small and simple. Call after filling S for that view, before filling it for the main one
   function mirror(S) {
     gl.bindBuffer(gl.UNIFORM_BUFFER, B.f); gl.bufferSubData(gl.UNIFORM_BUFFER, 0, U); cur = null; const solids = S.solids.filter(m => m.c > 0), leaves = S.leaves.filter(m => m.c > 0); for (const m of solids) send(m); for (const m of leaves) send(m);
-    gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.depthFunc(gl.LESS); gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); gl.clearColor(0, 0, 0, 1); for (let i = 0; i < 8; i++) bind(null, i, null); gl.bindFramebuffer(gl.FRAMEBUFFER, FB.mi); gl.viewport(0, 0, 384, 108); gl.clear(gl.DEPTH_BUFFER_BIT | gl.COLOR_BUFFER_BIT); const common = u => { bind(u.uSh, 0, T.sh); bind(u.uNz, 1, T.nz); bind(u.uSn, 2, T.sn); bind(u.uCl, 3, T.cl); bind(u.uRd, 4, T.rd); bind(u.uRk, 5, T.rk); bind(u.uTr, 6, T.tr); bind(u.uAt, 7, T.at); bind(u.uSg, 8, T.sg); };
+    gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.depthFunc(gl.LESS); gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); gl.clearColor(0, 0, 0, 1); for (let i = 0; i < 8; i++) bind(null, i, null); gl.bindFramebuffer(gl.FRAMEBUFFER, FB.mi); gl.viewport(0, 0, 384, 108); gl.clear(gl.DEPTH_BUFFER_BIT | gl.COLOR_BUFFER_BIT); const common = u => { bind(u.uSh, 0, T.sh); bind(u.uNz, 1, T.nz); bind(u.uSn, 2, T.sn); bind(u.uCl, 3, T.cl); bind(u.uRd, 4, T.rd); bind(u.uRk, 5, T.rk); bind(u.uTr, 6, T.tr); bind(u.uAt, 7, T.at); bind(u.uSg, 8, T.sg); bind(u.uRw, 9, T.rw); };
     { const u = use(P.solid); common(u); for (const m of solids) { gl.uniform1f(u.uS, m.s); if (m.two) gl.disable(gl.CULL_FACE); drawI(m); if (m.two) gl.enable(gl.CULL_FACE); } }
     { const u = use(P.leaf); common(u); gl.uniform1f(u.uCov, 0); gl.disable(gl.CULL_FACE); for (const m of leaves) drawI(m); gl.enable(gl.CULL_FACE); }
     { const u = use(P.land); common(u); for (const m of S.lands) { gl.uniform3f(u.uOff, 0, 0, 0); gl.uniform1f(u.uFar, m.far ? 1 : 0); gl.bindVertexArray(m.vao); gl.drawElements(gl.TRIANGLES, m.n, m.big ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, 0); } }
@@ -127,7 +129,7 @@ const R = (() => {
     if (U[O.hR + 3] > .5) { gl.bindFramebuffer(gl.FRAMEBUFFER, FB.sh); gl.viewport(0, 0, 1024, 1024); gl.clear(gl.DEPTH_BUFFER_BIT); gl.disable(gl.CULL_FACE); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.5, 2); { const u = use(P.solidSh); for (const m of solids) if (!m.noSh) { gl.uniform1f(u.uS, m.s); drawI(m); } } { const u = use(P.leafSh); bind(u.uAt, 0, T.at); for (const m of leaves) if (!m.noSh) drawI(m); } gl.disable(gl.POLYGON_OFFSET_FILL); gl.enable(gl.CULL_FACE); }
     gl.bindFramebuffer(gl.FRAMEBUFFER, FB.ms || FB.c); gl.viewport(0, 0, W, H); gl.clear(gl.DEPTH_BUFFER_BIT | gl.COLOR_BUFFER_BIT);
     if (S.cab) Cab.mask(S.cab);
-    const common = u => { bind(u.uSh, 0, T.sh); bind(u.uNz, 1, T.nz); bind(u.uSn, 2, T.sn); bind(u.uCl, 3, T.cl); bind(u.uRd, 4, T.rd); bind(u.uRk, 5, T.rk); bind(u.uTr, 6, T.tr); bind(u.uAt, 7, T.at); bind(u.uSg, 8, T.sg); };
+    const common = u => { bind(u.uSh, 0, T.sh); bind(u.uNz, 1, T.nz); bind(u.uSn, 2, T.sn); bind(u.uCl, 3, T.cl); bind(u.uRd, 4, T.rd); bind(u.uRk, 5, T.rk); bind(u.uTr, 6, T.tr); bind(u.uAt, 7, T.at); bind(u.uSg, 8, T.sg); bind(u.uRw, 9, T.rw); };
     { const u = use(P.solid); common(u); for (const m of solids) { gl.uniform1f(u.uS, m.s); if (m.two) gl.disable(gl.CULL_FACE); drawI(m); if (m.two) gl.enable(gl.CULL_FACE); } }
     { const u = use(P.leaf); common(u); gl.uniform1f(u.uCov, FB.ms ? 1 : 0); gl.disable(gl.CULL_FACE); if (FB.ms) gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE); for (const m of leaves) drawI(m); gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE); gl.enable(gl.CULL_FACE); }
     { const u = use(P.land); common(u); for (const m of S.lands) { gl.uniform3f(u.uOff, 0, 0, 0); gl.uniform1f(u.uFar, m.far ? 1 : 0); gl.bindVertexArray(m.vao); gl.drawElements(gl.TRIANGLES, m.n, m.big ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, 0); } }
@@ -151,5 +153,5 @@ const R = (() => {
   }
   const copy = t => { gl.bindFramebuffer(gl.READ_FRAMEBUFFER, FB.g); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, FB.j); gl.blitFramebuffer(0, 0, W, H, 0, 0, W, H, gl.COLOR_BUFFER_BIT, gl.NEAREST); gl.bindFramebuffer(gl.FRAMEBUFFER, FB.j); };
 
-  return { P_: P, init, size, frame, set, U, O, Q, T, FB, B, pack, unpack, leaf, land, free, put, wipe, tex, mips, use, bind, prog, check, quad, send, drawI, resolve, mirror, get gl() { return gl; }, get W() { return W; }, get H() { return H; } };
+  return { P_: P, init, size, frame, set, U, O, Q, T, FB, B, pack, unpack, leaf, land, free, put, wipe, tex, mips, use, bind, prog, check, quad, send, drawI, resolve, mirror, lanes, get gl() { return gl; }, get W() { return W; }, get H() { return H; } };
 })();

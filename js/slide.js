@@ -28,6 +28,7 @@ function Slide(T) {
         else { const m = pow(.92, min(5, S.fails)), r = i >= 0 ? R[i] : null, calm = T.far ? T.far.calm(c.s) : 0, P0 = T.at(P, max(0, S.f)), near = mix(.88, 1, sm(14, 30, g));
           const hot = max(P0 * (r ? r[2] : .9) * m, 6.5) * (g > 30 ? mix(1, 1.75, sm(30, 80, g)) : near), cap = mix(T.far ? mix(105, 170, sm(1200, 2600, c.s)) : 170, 280, calm), easy = max(13, P0 * mix(.74, .60, calm) * m) * near * mix(.62, 1, sm(60, 700, c.s - G.from + (T.far ? 0 : 700)));
           let v = mix(easy, hot, r ? 1 : 0); if (g < 26 && !G.lost) v = min(v, max(c.speed + mix(.9, 3.2, sm(8, 26, g)), 5.5)); { const k = r ? 52 : cap; if (g > k && !G.lost) v = max(v, min(r ? 36 : 40, c.speed + (g - k) * .14)); }
+          if (T.snow && g > 14) v *= 1 - .16 * sm(.6, .95, T.snow.cover(c.s, c.u)) * (T.far ? sm(1500, 2700, c.s) : 1); // deep snow holds you both back
           if (c.speed < 9 && S.slip > 0 && !G.lost) v *= .62; // a spin costs you some of the lead, not all of it
           if (r && r[3] === 'gal' && T.roofed(c.s) > .5) v = max(v, c.speed + 7); S.v = damp(S.v, v, 1.6, dt); }
         if (S.hold <= 0) S.f += S.v * dt;
