@@ -16,6 +16,8 @@ const FIELDS = [
   ['vec4', 'mis'],   // exposure, seconds driven, clear sky, spare
   ['vec4', 'snw'],   // snow lying: on the land, on the trees, how wet the road is, painted lines
   ['vec4', 'av'], ['vec4', 'av2'], // the slide: how far along the road, how deep, which side it comes from, seconds; how far it has flowed, how near
+  ['vec4', 'bol'],   // lightning: which way, how bright the stroke, which stroke, how far the glow of it fills the cloud
+  ['vec4', 'hel'],   // how far into the worst of the storm
   ['vec4', 'cP'],    // our own car: middle, and whether it shades the ground
   ['vec4', 'LP', NL], ['vec4', 'LC', NL]
 ];
@@ -234,6 +236,13 @@ float rdg(float a,float f,float k){ float h=0.,w=.5; for(int i=0;i<5;i++){ float
 void main(){ vec4 q=IVP*vec4(vT*2.-1.,1.,1.); vec3 d=normalize(q.xyz/q.w-cam.xyz); float y=d.y;
   vec3 c=mix(skH.rgb,skT.rgb,ss(-.02,.55,y))*skT.w; vec2 p=d.xz/(max(y,.0)+.16); float t=cam.w*.004;
   float n=texture(uNz,p*.05+t).r*.55+texture(uNz,p*.13-t*1.7).g*.30+texture(uNz,p*.33+t*2.).r*.15; c*=mix(1.,.55+.95*n,fog.z); float sd=max(dot(d,sunD.xyz),0.),up=pow(sd,10.); c+=sunC.rgb*up*.55*(.4+n); if(sunD.w>0.){ float cb=ss(.46,.66,n+(.10-y)*.35)*ss(.0,.07,y); c=mix(c,mix(skH.rgb*.95,sunC.rgb*.62,ss(.72,.99,sd))*(.55+.8*n),cb*.75*sunD.w); c+=sunC.rgb*(pow(sd,3.)*.10+pow(sd,60.)*.35+pow(sd,900.)*2.2)*sunD.w; }
+  // the worst of the storm: something burns behind the edge of the world
+  if(hel.x>.002){ float ax=atan(d.x,-d.z); float g1=texture(uNz,vec2(ax*.23+t*.8,.21)).r,g2=texture(uNz,vec2(ax*.7-t*1.3,y*1.1+.4)).g; c+=(vec3(.62,.115,.022)*exp(-max(y-.01,0.)*(8.5-4.*g1))*(.25+1.5*g1*g2)+vec3(.20,.030,.012)*ss(.42,.72,n)*exp(-max(y,0.)*2.2))*hel.x; }
+  // lightning: the cloud lit from inside, and the stroke itself, a crooked line with side branches that die out
+  if(bol.y+bol.w>.002){ float da=atan(d.x,-d.z)-bol.x; da-=6.2832*floor(da/6.2832+.5); vec2 e=vec2(da*max(.15,sqrt(max(0.,1.-y*y))),y); c+=vec3(.52,.62,1.)*bol.w*exp(-dot(e-vec2(0.,.22),e-vec2(0.,.22))*3.2)*(.25+1.5*n*n);
+    if(bol.y>.002&&y>-.05){ float s=bol.z; float wob=0.,am=.075,fr=4.; for(int i=0;i<6;i++){ wob+=am*(texture(uNz,vec2(y*fr*.31+s*.137,s*.071+float(i)*.19)).r*2.-1.); am*=.56; fr*=2.05; } wob*=ss(-.05,.12,y); float top=ss(.62,.40,y),dd=abs(e.x-wob),w=res.w*1.4; float b=ss(w*1.9+.0017,0.,dd)*1.2+.0024/(dd+.004)*.55+.03/(1.+dd*dd*900.); b*=top;
+      for(int j=0;j<4;j++){ float fj=float(j),y0=.42-.085*fj-.05*fract(s*.37+fj*.61),sg=fract(s*.21+fj*.5)<.5?-1.:1.,L=.10+.10*fract(s*.53+fj*.27),t2=(y0-y)/L; if(t2>0.&&t2<1.){ float am2=.05,f2=9.,q2=0.; for(int i=0;i<4;i++){ q2+=am2*(texture(uNz,vec2(y*f2*.31+s*.31+fj,.13+float(i)*.23)).g*2.-1.); am2*=.55; f2*=2.1; } float w0=0.,a3=.075,f3=4.; for(int i=0;i<3;i++){ w0+=a3*(texture(uNz,vec2(y0*f3*.31+s*.137,s*.071+float(i)*.19)).r*2.-1.); a3*=.56; f3*=2.05; } float x2=w0+sg*(y0-y)*(.55+.7*fract(s+fj*.33))+q2*min(1.,t2*3.),d2=abs(e.x-x2); b+=(ss(w*1.5+.0006,0.,d2)*.6+.0007/(d2+.004)*.5)*(1.-t2)*top; } }
+      c+=vec3(.74,.82,1.)*b*bol.y*7.; } }
   // two ranges across the valley
   if(mis.w>.001&&y>.0){ // the storm stops: stars between the last clouds, and a slow green curtain
     vec2 g=vec2(atan(d.x,-d.z)*95.,asin(y)*95.),id=floor(g),f=fract(g)-.5; vec3 h3=fract(vec3(id.xyx)*vec3(.1031,.1030,.0973)); h3+=dot(h3,h3.yxz+33.33); vec3 rn=fract((h3.xxy+h3.yzz)*h3.zyx); float open=ss(.62,.40,n);
@@ -277,6 +286,8 @@ SH.puff = [V_HEAD + GLSL_BEAM + `
 layout(location=0) in vec4 aS; layout(location=1) in vec4 aC; out vec2 vQ; out vec4 vC; flat out float vR; out vec4 vS; flat out vec4 vG; flat out vec3 vU;
 void main(){ vec2 q=vec2(float(gl_VertexID&1),float(gl_VertexID>>1))*2.-1.; vec4 c=VP*vec4(aS.xyz,1.); float an=aC.w; vec2 r=vec2(q.x*cos(an)-q.y*sin(an),q.x*sin(an)+q.y*cos(an)); float s=aS.w*res.y*.5*length(vec3(VP[0][1],VP[1][1],VP[2][1]))/max(c.w,.1); vec3 L; float e; vec3 E=beams(aS.xyz,L,e); vec3 t=tl.xyz-aS.xyz; E+=tC.rgb*tl.w/(dot(t,t)+.6)*.8; vC=vec4(E*.55+mix(skH.rgb,skT.rgb,.5)*skT.w*.7,aC.x*exp(-length(aS.xyz-cam.xyz)*fog.x)); vQ=q*.5+.5; vR=aC.y; { vec4 u0=VP*vec4(aS.xyz+vec3(0.,.01,0.),1.); vec2 ud=normalize(u0.xy/u0.w-c.xy/c.w+vec2(0.,1e-6)); vec2 uq=vec2(ud.x*cos(an)+ud.y*sin(an),-ud.x*sin(an)+ud.y*cos(an)); vG=vec4(uq,aC.z,length(aS.xyz-cam.xyz)); vU=tC.rgb*tl.w/(dot(t,t)*.060+2.)*.9+E*.30; } gl_Position=c.w<.15?vec4(2.,2.,2.,1.):vec4(c.xy/c.w+r*s/res.xy*2.,c.z/c.w,1.); vS=gl_Position; }`,
 F_HEAD + `in vec2 vQ; in vec4 vC; flat in float vR; in vec4 vS; flat in vec4 vG; flat in vec3 vU; out vec4 o; uniform sampler2D uNz,uD; void main(){
+  if(vG.z>2.5){ // fire in the crown of a tree
+    vec2 p=vQ*2.-1.; float f=texture(uNz,vQ*.45+vR*vec2(3.,7.)).r*.6+texture(uNz,vQ*1.3+vR*5.).g*.4,r=length(p)+(f-.5)*1.1; float a=ss(.85,.10,r)*vC.a; if(a<.004) discard; vec3 k=mix(vec3(.55,.05,.005),mix(vec3(1.6,.42,.05),vec3(2.6,1.5,.5),ss(.55,1.,a)),ss(.08,.55,a)); o=vec4(k*a*3.4,a*.35); return; }
   if(vG.z>.5){ // a billow of the slide: round lumps on round lumps, light on top, dark in the folds
     vec2 p=vQ*2.-1.; vec2 w=p*.24+vR*vec2(3.1,5.3); vec4 a=texture(uNz,w),b=texture(uNz,w*2.7+.3+vG.w*0.); float f=a.r*.62+b.g*.30+texture(uNz,w*6.1).b*.14; float r=length(p)+(f-.5)*.80; float al=ss(.98,.55,r); if(al<.004) discard;
     vec2 e=vec2(.012,0.); float fx=texture(uNz,w+e).r*.62+texture(uNz,(w+e)*2.7+.3).g*.30-f+texture(uNz,w*6.1).b*.14,fy=texture(uNz,w+e.yx).r*.62+texture(uNz,(w+e.yx)*2.7+.3).g*.30-f+texture(uNz,w*6.1).b*.14; vec3 n=normalize(vec3(p*1.05-vec2(fx,fy)*2.1,.62)); float up=dot(n.xy,vG.xy); vec3 amb=mix(gnd.rgb*.70,skH.rgb*1.95,ss(-.85,.95,up))*skT.w; vec3 c=amb*(.72+.50*f)+sunC.rgb*max(0.,up*.6+.4)*.8+vU*(.35+.65*max(0.,n.z))*(.5+.8*f); { float l=dot(c,vec3(.33)),k=l/max(1e-4,dot(skH.rgb,vec3(.33))*skT.w*1.1); c=mix(vec3(l),c,.72)*mix(.42,1.35,ss(.55,1.30,k)); } c=mix(mix(skH.rgb,skT.rgb,.12)*skT.w*.95,max(c,vec3(0.)),exp(-vG.w*fog.x*.20)); al*=min(1.,vC.a*exp(vG.w*fog.x*.72)); o=vec4(c*al,al); return; }

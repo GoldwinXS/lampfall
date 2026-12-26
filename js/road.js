@@ -116,6 +116,8 @@ function* roadJob(T, seed = 1, wx = {}, zones = ZONES) { // wx: the weather. ice
   yield; // which side the mountain falls away on: +1 right, -1 left, and how far
   T.SIDE = new Float32Array(n); for (let i = 0; i < n; i++) { const c = cos(H[i]), s = sin(H[i]), e = 11; T.SIDE[i] = (T.M(X[i] - c * e, Z[i] - s * e) - T.M(X[i] + c * e, Z[i] + s * e)) / (2 * e); if (i % 600 === 599) yield; }
 
+  // the worst of it, 0 to 1: see far.js. On a road with an end it waits on the last steep mile, unless the night is clear
+  { const q = zones.findIndex(z => z.kind === 'steep'); let a = 0, b = 0; if (!A && !wx.probe && (wx.storm || 0) >= 1) { while (a < n && ZN[a] !== q) a++; b = a; while (b < n && ZN[b] === q) b++; } const H = T.hells = A ? A.hells || [] : b > a ? [[a - 60, b - 40]] : []; T.hell = s => { let k = 0; for (const h of H) if (s > h[0] - 160 && s < h[1] + 160) k = max(k, sm(h[0] - 160, h[0] + 90, s) * sm(h[1] + 160, h[1] - 60, s)); return k; }; }
   for (let i = 0; i < n; i++) T.STORM[i] = A ? A.storm(i) * mix(1, T.STORM[i] / .66, .30) : min(1.15, T.STORM[i] * (wx.storm === undefined ? 1 : wx.storm));
   // an avalanche gallery: a concrete roof over the road where the cliff sheds its snow. The straightest 55 metres of the Balcony
   T.gal = null; { let b = .035; for (let i = 20; i < n - 80; i += 3) { if (zones[ZN[i]].kind !== 'cliff' || zones[ZN[i + 55]].kind !== 'cliff' || i < 560) continue; let k = 0, m = 9; for (let j = -4; j < 60; j += 3) { k = max(k, abs(K[i + j])); m = min(m, abs(T.SIDE[i + j])); } if (m > .3 && k < b) { b = k; T.gal = [i, i + 55, T.SIDE[i + 25] > 0 ? 1 : -1]; } } }

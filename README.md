@@ -13,6 +13,8 @@ You're at the top of a closed mountain pass, it's snowing hard, and the slope ab
 
 Knocks leave their mark: a headlight can go out, the windscreen can crack, and a side window can break and let the wind and snow in. The car keeps going until you wreck it.
 
+Now and then the storm goes further, with lightning and thunder. The bolt button on the pause screen turns the flashes into a slow, dim glow. It starts switched on if your device asks for less motion.
+
 Pick a station wagon, a sports car or a pickup truck. The sports car is quickest on bare road, the pickup is best in deep snow, and the wagon is the easiest to keep on the road.
 
 ![The road from the driver's seat](img/seat.jpg)
