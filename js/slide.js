@@ -33,8 +33,8 @@ function Slide(T) {
     // blocks thrown ahead of it
     if (S.st === 'run' && S.hold <= 0) { la += dt * mix(3, 15, S.near); while (la > 1) { la--; if (S.lumps.length < 46) { const hw = T.at(T.HW, S.f), q = random(); lump(S.f + 2 + random() * mix(4, 16, S.near), S.side * (hw * (random() * 2.6 - .8)), S.v * (1.05 + random() * .65), .07 + q * q * q * .30); } } }
     for (const q of S.lumps) { q.t += dt; q.v[1] -= 9.8 * dt; for (let i = 0; i < 3; i++) q.p[i] += q.v[i] * dt; const y = T.height(q.p[0], q.p[2], cl(S.f + 8, 0, n - 2)) + q.r * .7; if (q.p[1] < y) { q.p[1] = y; if (q.v[1] < -1.5) { q.v[1] *= -.34; if (q.r > .3 && q.t < 6 && hypot(q.p[0] - c.p[0], q.p[2] - c.p[2]) < 9) ev.push({ k: 'lump', at: q.p.slice(), r: q.r }); } else q.v[1] = 0; const f = exp(-dt * (q.r > .3 ? .55 : 1.1)); q.v[0] *= f; q.v[2] *= f; } const v = hypot(q.v[0], q.v[2]); q.a += v / q.r * dt * .8; if (v > .3) q.h = atan2(q.v[0], -q.v[2]);
-      // against the car: a thump, no more
-      const dx = q.p[0] - c.p[0], dz = q.p[2] - c.p[2]; if (!q.hit && dx * dx + dz * dz < 3 && abs(q.p[1] - c.p[1]) < 1.2) { q.hit = 1; const k = min(1, q.r * 2.4); for (let i = 0; i < 3; i += 2) { c.v[i] += (q.v[i] - c.v[i]) * .05 * k; q.v[i] = q.v[i] * .3 + (i ? dz : dx) * 1.5; } ev.push({ k: 'thump', v: k, at: q.p.slice() }); } }
+      // against the car: a thump, but enough of them and a window goes
+      const dx = q.p[0] - c.p[0], dz = q.p[2] - c.p[2]; if (!q.hit && dx * dx + dz * dz < 3 && abs(q.p[1] - c.p[1]) < 1.2) { q.hit = 1; const k = min(1, q.r * 2.4); for (let i = 0; i < 3; i += 2) { c.v[i] += (q.v[i] - c.v[i]) * .05 * k; q.v[i] = q.v[i] * .3 + (i ? dz : dx) * 1.5; } ev.push({ k: 'thump', v: k, at: q.p.slice() }); if (c.sideHit) c.sideHit(dx * c.X[0] + dz * c.X[2] < 0 ? 0 : 1, k * .20); } }
     if (S.lumps.length) S.lumps = S.lumps.filter(q => q.t < 9);
   };
   // the weight of it on the car once it has you: along the road and off the side

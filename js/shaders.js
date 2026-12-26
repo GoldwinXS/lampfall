@@ -190,7 +190,7 @@ void main(){
   else if(vM==2){ rough=.42; metal=.7; K*=.75+.4*q.z; }
   else if(vM==3){ retro=1.; rough=.4; }              // reflecting sheet
   else if(vM==4){ rough=.85; K*=.65+.6*q.z; }        // wood, stone, concrete
-  else if(vM==5){ glow=K*vD.x; }                     // lit from inside
+  else if(vM==5){ glow=K*vD.x; if(vD.z>1.5) glow*=vL.x<0.?vD.z-2.:vD.w-2.; }                     // lit from inside
   else if(vM==6){ rough=.12; }                       // glass, car paint
   else if(vM==7){ rough=.9; }                        // rubber
   else if(vM==8){ glow=K*vD.y; rough=.2; }           // lamps that switch: brake, tail
@@ -325,12 +325,13 @@ out vec3 vP; out vec3 vN; out vec3 vK; out vec3 vL; out vec3 vLn; out float vA; 
 void main(){ vL=aP.xyz*uS; vLn=aN.xyz; vP=place(vL); vN=normalize(turn(aN.xyz)); vA=aN.w; vK=aK.rgb; vM=int(aP.w*32767.+.5); vD=aD; gl_Position=uCV*vec4(vP,1.); }`,
 F_HEAD + `
 in vec3 vP; in vec3 vN; in vec3 vK; in vec3 vL; in vec3 vLn; in float vA; flat in int vM; flat in vec4 vD; out vec4 o;
-uniform sampler2D uCl,uSn,uNz; uniform vec3 uEye,uFr,uSk,uUp,uDs,uRs,uFrD; uniform vec4 uLp[${NL}],uLq[${NL}]; uniform float uOut,uAl;
+uniform sampler2D uCl,uSn,uNz; uniform vec3 uEye,uFr,uSk,uUp,uDs,uRs,uFrD; uniform vec4 uLp[${NL}],uLq[${NL}],uDu; uniform float uOut,uAl; // uDu: snow blown in at the left, at the right, through the screen, and where across
 float spec(vec3 N,vec3 V,vec3 L,float a){ vec3 H=normalize(V+L); float nh=max(dot(N,H),0.),a2=a*a,d=nh*nh*(a2-1.)+1.; return a2/(d*d)*max(dot(N,L),0.)*.25; }
 void main(){
   vec3 V=normalize(uEye-vP),N=normalize(vN); if(dot(N,V)<0.) N=-N; vec3 K=pow(max(vK,0.),vec3(2.2)); float a=.45,f0=.04,gr=0.,sz=9.; bool snow=vM==9;
   if(vM==0){ gr=.30; sz=11.; a=.42; } else if(vM==1){ gr=.34; sz=15.; a=.34; } else if(vM==2){ a=.12; f0=.6; } else if(vM==3){ gr=.55; sz=26.; a=.9; } else if(vM==4){ a=.30; f0=.05; gr=.06; sz=3.; } else if(vM==8){ gr=.9; sz=20.; a=1.; } else if(vM==10){ gr=.42; sz=10.; a=.40; }
   vec3 an=abs(normalize(vLn)); an=pow(an,vec3(4.)); an/=an.x+an.y+an.z; vec3 q=vL*sz; vec4 tx=texture(uCl,q.zy),ty=texture(uCl,q.xz),tz=texture(uCl,q.xy); vec2 g=(tx.xy-.5)*an.x+(ty.xy-.5)*an.y+(tz.xy-.5)*an.z; float hg=tx.z*an.x+ty.z*an.y+tz.z*an.z;
+  if(uOut<.5&&!snow){ float ly=uDu.x*ss(.02,-.66,vP.x)+uDu.y*ss(.0,.66,vP.x)+uDu.z*ss(.62,.05,length(vec2(vP.x-uDu.w,vP.z+.72))); if(ly>.004){ float nn=texture(uNz,vL.xz*3.1+vL.y).r*.30+texture(uNz,vL.xz*17.).g*.34+texture(uNz,vL.xz*53.).b*.36,up=dot(normalize(vN)*sign(dot(normalize(vN),V)+1e-4),uUp); if(ly*ss(.10,.75,up)*1.12>nn) snow=true; } }
   if(snow){ vec4 s=texture(uSn,vL.xz*1.1); g=(s.xy-.5)*1.6; gr=1.; a=.9; K=vec3(.82,.85,.89); }
   vec3 t=normalize(cross(N,vec3(.3,1.,.2))),b=cross(N,t); N=normalize(N+(t*g.x+b*g.y)*gr*2.); K*=.80+.4*hg;
   float ao=vA*vA*.6+vA*.4; vec3 c=vec3(0.),s=vec3(0.);
@@ -351,7 +352,7 @@ void main(){ vec3 c;
   if(vW<.5){ vec4 t=texture(uDi,vec2(vT.x,vT.y*.5)); c=t.rgb*t.rgb*uDs*1.05+uSk*.004; vec2 p=(vT-vec2(.275,.665))*vec2(2.64,-1.)*2.86,q=(vT-vec2(.725,.665))*vec2(2.64,-1.)*2.86; float n=max(ndl(p,uDl.x,.82,.040),ndl(q,uDl.y,.82,.040)); vec3 red=vec3(1.,.13,.035)*1.5*dot(uDs,vec3(.4)); c=mix(c,red,n); float hub=max(ss(.17,.15,length(p)),ss(.17,.15,length(q))); c=mix(c,vec3(.004)+uSk*.01,hub);
     // warning lights and the gear, from the lower half of the sheet
     vec2 g=(vT-vec2(.5,.80))/vec2(.060,.30)+.5; if(g.x>0.&&g.x<1.&&g.y>0.&&g.y<1.){ vec4 k=texture(uDi,vec2((uDm.x+g.x)*.0625,.5+g.y*.125)); c+=k.rgb*uDs*.9; }
-    for(int i=0;i<4;i++){ vec2 h=(vT-vec2(.434+float(i)*.044,.50))/vec2(.040,.21)+.5; float on=i==0?uDm.y:i==1?uDm.z:i==2?uDm.w:uDl.w; if(h.x>0.&&h.x<1.&&h.y>0.&&h.y<1.){ vec4 k=texture(uDi,vec2((float(8+i)+h.x)*.0625,.5+h.y*.125)); c+=k.rgb*k.rgb*(on*1.7+.012); } } }
+    for(int i=0;i<5;i++){ vec2 h=(vT-vec2(.424+float(i)*.038,.50))/vec2(.036,.19)+.5; float on=i==0?uDm.y:i==1?uDm.z:i==2?uDm.w:i==3?uDl.w:uDl.z; if(h.x>0.&&h.x<1.&&h.y>0.&&h.y<1.){ vec4 k=texture(uDi,vec2((float(8+i)+h.x)*.0625,.5+h.y*.125)); c+=k.rgb*k.rgb*(on*1.7+.012); } } }
   else if(vW<1.5){ vec4 k=texture(uDi,vec2(vT.x*.5,.75+vT.y*.125)); c=k.rgb*uRs*1.5+uRs*.035; }
   else if(vW>2.5){ vec3 k=texture(uNv,vT).rgb; c=k*k*.42*(uDs.x+.12); vec2 e=min(vT,1.-vT); c*=ss(0.,.02,e.x)*ss(0.,.03,e.y); }
   else { // the mirror: the road behind, seen past the back window
@@ -359,21 +360,37 @@ void main(){ vec3 c;
   o=vec4(c,1.); }`];
 // the windscreen: melted drops that bend the light, the arcs the wipers keep clear, rime at the edges
 SH.glass = [FULL.replace('DEPTH', '0.'), F_HEAD + `
-in vec2 vT; out vec4 o; uniform sampler2D uT,uB,uDr,uNz; uniform mat4 uCI; uniform vec3 uEye; uniform vec4 uWi,uFz,uSn; // wiper phase, period, rain of flakes, buried; frost, crack, crack x, crack y; burst of snow, seconds since, snow lying on the glass, powder running up it
+in vec2 vT; out vec4 o; uniform sampler2D uT,uB,uDr,uNz; uniform mat4 uCI; uniform vec3 uEye; uniform vec4 uWi,uFz,uSn,uBr,uCr[3]; uniform vec2 uHo; // uBr: left window gone, right window gone, hole in the screen, time. uCr: each crack's place, reach and number. uHo: where the hole is
+// wiper phase, period, rain of flakes, buried; frost; burst of snow, seconds since, snow lying on the glass, powder running up it
 float wiped(vec2 p,float px,float len,out float ed){ vec2 d=p-vec2(px,0.); float r=length(d),a=atan(d.y,d.x); float a0=.05,a1=1.74,m=(a0+a1)*.5,am=(a1-a0)*.5; ed=0.; if(r<.07||r>len||a<a0||a>a1) return 99.; float k=acos(clamp((m-a)/am,-1.,1.)),t=min(mod(uWi.x-k,6.2832),mod(uWi.x+k,6.2832))/6.2832*uWi.y; ed=ss(len-.012,len,r); return t; }
 // one small heap of snow to a square: how thick here, whether it is there at all, when it goes
 vec3 clod(vec2 p,float f,float k){ vec2 c=p*f+vec2(k*1.37,k*.71),i=floor(c); vec4 h=texelFetch(uNz,ivec2(mod(i*vec2(3.,7.)+k,vec2(textureSize(uNz,0)))),0); float r=.16+.30*fract(h.a*17.3); vec2 e=fract(c)-.5-(fract(h.xy*13.7)-.5)*(1.-2.*r); float d=length(e*vec2(1.,.82+.3*fract(h.b*9.)))/r; return vec3(sqrt(max(0.,1.-d*d)),fract(h.a*41.7),fract(h.g*23.1)); }
+float hs1(float x){ return fract(sin(x*12.9898+4.1)*43758.5453); }
+// one star in the glass: spokes that wander, broken rings between them, and every piece leaning its own way
+void star(vec2 z,float R,float sd,float px,inout vec2 of,inout float ln,inout float wh){ float r=length(z); if(r>R*1.25) return; float n=11.+floor(sd*5.),wv=(texture(uNz,z*.8+sd).r-.5)*.20*ss(.02,.30,r)+(texture(uNz,z*4.+sd).g-.5)*.022*ss(.01,.05,r); float k=(atan(z.y,z.x)/6.2832+.5)*n+wv,id=mod(floor(k),n),f=fract(k),hr=hs1(id+sd*31.),ra=f-(.5+(hr-.5)*.62),len=R*(.40+.80*hs1(id*3.+sd*17.));
+  float dist=abs(ra)/n*6.2832*r,w=.0014+px*1.05; w*=mix(1.,.45,min(1.,r/len)); float a=ss(w,w*.2,dist)*ss(len,len*.6,r); float sec=ra>0.?id:id-1.; sec=mod(sec+n,n);
+  float hs=hs1(sec*5.+sd*11.),q=pow(r/R,.62)*4.6+hs*.55+(ra+.5)*(hs1(sec+9.)-.5)*.5,ri=floor(q+.5),fr=abs(q-ri),dr=fr*r/(.62*max(q,.2)); float b=step(.5,ri)*step(.34+ri*.11,hs1(sec*7.+ri*3.+sd))*ss(w,w*.2,dr)*ss(R*.8,R*.55,r);
+  ln=max(ln,max(a,b)*(.55+.45*texture(uNz,z*9.).b)); wh=max(wh,ss(.021,.006,r+(texture(uNz,z*14.).a-.5)*.016)*.95+.30*ss(.06,.015,r)*step(.55,texture(uNz,z*11.).b)); float g=floor(q); of+=(vec2(hs1(sec+g*13.+sd),hs1(sec*2.+g*7.+sd*3.))-.5)*.020*ss(R*.80,R*.12,r); }
 void main(){ vec4 q=uCI*vec4(vT*2.-1.,1.,1.); vec3 d=normalize(q.xyz/q.w-uEye); vec3 n=vec3(0.,.8330,-.5533),t=vec3(0.,.5533,.8330); float k=dot(vec3(0.,.96,-1.02)-uEye,n)/dot(d,n); vec3 h=uEye+d*k; vec2 p=vec2(h.x,dot(h-vec3(0.,.96,-1.02),t)); float hw=mix(.72,.58,p.y/.77);
-  bool scr=k>0.&&abs(p.x)<hw+.03&&p.y>-.02&&p.y<.80; vec2 of=vec2(0.); float wet=0.,edge=0.,rime=0.; float since=9.,e1,e2;
+  bool scr=k>0.&&abs(p.x)<hw+.03&&p.y>-.02&&p.y<.80; vec2 of=vec2(0.); float wet=0.,edge=0.,rime=0.,ln=0.,wh=0.,gone=0.,rim=0.; float since=9.,e1,e2;
   if(scr){ float a=wiped(p,-.57,.62,e1),b=wiped(p,.00,.56,e2); since=min(a,b); float fresh=ss(.0,2.6,min(since,9.)); vec4 r=texture(uDr,p*vec2(1.7,1.55)+.13); vec4 r2=texture(uDr,p*vec2(3.1,2.9)+.61); float show=mix(ss(.55,.0,fresh)*-1.+fresh,1.,step(50.,since)); float m1=ss(.02,.12,r.z)*step(1.-show*.85*uWi.z,texture(uNz,floor(p*vec2(1.7,1.55)*14.+.13*14.)/61.).a),m2=ss(.02,.10,r2.z)*step(1.-show*.75*uWi.z,texture(uNz,floor(p*vec2(3.1,2.9)*31.)/97.+.3).a);
     of=(r.xy-.5)*m1*.075+(r2.xy-.5)*m2*.045; wet=max(m1,m2*.8);
     // the thin film a blade leaves, streaked along its arc
     if(since<50.){ vec2 c=p-vec2(a<b?-.57:0.,0.); float rr=length(c); float st=texture(uNz,vec2(rr*3.1,.2)).b*texture(uNz,vec2(rr*9.7,.7)).a; edge=ss(.5,.0,since)*st*.5+.10*st; }
     float bd=min(min(hw-abs(p.x),p.y*1.2+.02),.79-p.y); rime=uFz.x*ss(.085,.0,bd+(texture(uNz,p*1.7).g-.5)*.05)*(since<50.?.55:1.)*(.55+.6*texture(uNz,p*9.).r); }
+  if(scr){ vec2 of2=vec2(0.); float px=max(fwidth(p.x),.0006); for(int i=0;i<3;i++) if(uCr[i].z>.01) star(p-uCr[i].xy,uCr[i].z,uCr[i].w,px,of2,ln,wh);
+    // the piece that fell out
+    if(uBr.z>.01){ vec2 z=p-uHo; float r=length(z),k=(atan(z.y,z.x)/6.2832+.5)*9.,i0=floor(k),f=fract(k),R=mix(hs1(mod(i0,9.)+2.),hs1(mod(i0+1.,9.)+2.),f)*.085+.060-.030*sin(f*3.1416); R*=min(1.,uBr.z); gone=ss(px,-px,r-R); rim=ss(.0085,.0,abs(r-R-.004)); wh=max(wh,ss(.055,.0,r-R)*(.25+.75*step(.5,texture(uNz,z*8.).b))*.62); wh*=1.-gone; ln*=1.-gone; }
+    { float cl=ss(.30,.10,length((p-vec2(-.34,.34))*vec2(1.,1.5))); ln*=1.-.62*cl; of2*=1.-.7*cl; } // the glass right in front of the driver stays clear enough to see through
+    of=mix(of+of2,vec2(0.),gone); wet*=1.-gone; rime*=1.-gone; }
   else { // side windows
-    vec2 s=vec2(h.z*0.+d.z/max(abs(d.x),.2),d.y/max(abs(d.x),.2)); vec4 r=texture(uDr,s*1.1+vec2(cam.w*.0,0.)); float m=ss(.02,.12,r.z)*step(.55,texture(uNz,floor(s*1.1*14.)/61.).a)*uWi.z; of=(r.xy-.5)*m*.05; wet=m*.7; rime=uFz.x*.10; }
+    vec2 s=vec2(h.z*0.+d.z/max(abs(d.x),.2),d.y/max(abs(d.x),.2)); vec4 r=texture(uDr,s*1.1+vec2(cam.w*.0,0.)); float m=ss(.02,.12,r.z)*step(.55,texture(uNz,floor(s*1.1*14.)/61.).a)*uWi.z; of=(r.xy-.5)*m*.05; wet=m*.7; rime=uFz.x*.10; float b=d.x<0.?uBr.x:uBr.y;
+    if(b>.01){ // only teeth of it are left along the sill and up the post
+      float X=d.x<0.?-.755:.755,k2=(X-uEye.x)/d.x; vec3 s3=uEye+d*k2; float zc=s3.z*17.+3.,i0=floor(zc),f=fract(zc),pk=.25+.5*hs1(i0*3.+X),tt=f<pk?f/pk:(1.-f)/(1.-pk),px=max(fwidth(s3.y),.0008); float top=.950+.012+tt*(.018+.085*pow(hs1(i0+X*5.),2.2)),yc=s3.y*15.,j0=floor(yc),g2=fract(yc),fro=-.30+(g2<.5?g2:1.-g2)*.13*hs1(j0+X); float g=max(ss(px,-px,s3.y-top),ss(px,-px,s3.z-fro-(1.40-s3.y)*.12)); gone=1.-g; rim=ss(.0045,.0,abs(s3.y-top))*step(fro,s3.z); of*=g; wet*=g; rime*=g; } }
+
   vec3 c=texture(uT,vT+of).rgb; vec3 g=texture(uB,vT).rgb; // softened picture, for what the wet glass smears
   c=mix(c,c*.80+g*.10,wet*.6)+g*(edge*.10+.010); c=mix(c,g*.30+c*.35+skH.rgb*skT.w*.5,rime);
+  { vec3 lit=g*1.5+skH.rgb*skT.w*1.35+vec3(.010); c=mix(c*(1.-.25*sat(ln*3.)),lit,ss(.12,.75,ln)*.85); c=mix(c,lit*1.25,wh); c=mix(c,lit*1.25,rim*.9); }
   if(scr){ // snow on the glass: a row at the foot, single flakes, and all over when you hit a drift, until the next stroke
     float na=texture(uNz,p*1.35+.17).r,nb=texture(uNz,p*4.3).g,nc=texture(uNz,p*13.).b,un=step(50.,since),lyt=uSn.z;
     // caked snow along the foot of the glass, where the blades park
@@ -386,9 +403,15 @@ void main(){ vec4 q=uCI*vec4(vT*2.-1.,1.,1.); vec3 d=normalize(q.xyz/q.w-uEye); 
       vec3 c0=clod(b0-vec2(0.,up*.020),11.,3.),c1=clod(b0-vec2(0.,up*.05),25.,17.),c2=clod(b0-vec2(0.,up*.11),58.,41.),c3=clod(b0-vec2(0.,up*.20),120.,67.);
       float g0=c0.x*step(c0.y,dn*.62-.16)*ss(1.5,.9,uSn.y+c0.z*.5),g1=c1.x*step(c1.y,dn*.95-.10)*ss(1.15,.55,uSn.y+c1.z*.4),g2=c2.x*step(c2.y,dn*1.15)*ss(.85,.35,uSn.y+c2.z*.3),g3=c3.x*step(c3.y,dn*1.3+.05)*ss(.60,.20,uSn.y+c3.z*.3);
       bt=max(g0,max(g1*.62,max(g2*.36,g3*.22)))*on; bu=ss(.0,.62,bt*(.85+.5*nc)); bu=max(bu,sat(dn*.9+.15)*.55*ss(.42,.0,uSn.y)*on); }
-    float cv=max(lie,max(fl*.60,bu*.96)),tk=max(sat(th*70.),.25+bt*.75*step(.001,bu)); // seen from inside with the light behind it: bright and thin at the edge, dim where it lies thick
+    float cv=max(lie,max(fl*.60,bu*.96))*(1.-gone),tk=max(sat(th*70.),.25+bt*.75*step(.001,bu)); // seen from inside with the light behind it: bright and thin at the edge, dim where it lies thick
     vec3 sc=(skH.rgb*skT.w*mix(1.25,.40,tk)+g*mix(.55,.14,tk)+vec3(.004))*(.90+.20*nc); c=mix(c,sc,cv*mix(.80,.97,tk)); }
-  if(uFz.y>.01){ vec2 z=(p-uFz.zw)*vec2(1.,1.); float r=length(z),a=atan(z.y,z.x); float ray=abs(fract(a*2.7+texture(uNz,vec2(a*.4,r*.9)).r*1.2)-.5); float cr=ss(.040,.0,ray*r*2.2)*ss(uFz.y*.9,.0,r)+ss(.004,.0,abs(fract(r*14.+texture(uNz,z*3.).r)-.5)*.05)*ss(uFz.y*.42,.0,r)*step(.55,texture(uNz,vec2(a*2.,floor(r*14.)*.1)).a); cr=sat(cr); c=mix(c,g*.7+vec3(.02)+skH.rgb*skT.w,cr*.8); c+=g*ss(.10,.0,r)*.25*uFz.y; }
   if(uWi.w>0.){ float n=texture(uNz,p*.9+.2).r*.6+texture(uNz,p*3.7).g*.4,ht=scr?abs(p.x)*.5+(.8-p.y)*.35:.55; float cv=ss(1.02,.80,(1.-uWi.w)*1.5+n*.5-ht*.35); vec3 sn=(skH.rgb*.10+vec3(.0025))*(.5+n)*mix(1.,.30,uWi.w)+(scr?mix(vec3(.30,.36,.46),vec3(.62,.60,.55),exp(-length(p-vec2(0.,.05))*2.2))*(.42+.45*n+.35*texture(uNz,p*11.).b)*exp(-length((p-vec2(0.,.08))*vec2(.8,1.5))*1.7)*uWi.w:vec3(0.)); c=mix(c,sn,cv); }
   o=vec4(c,1.); }`];
+// what the wind brings in through a broken window: it streams in, curls behind the wheel and is gone
+SH.indoor = [V_HEAD + `
+layout(location=0) in vec4 aS; uniform mat4 uCV; uniform vec4 uBr; uniform vec3 uHp; uniform vec3 uLi; out vec2 vQ; out vec4 vC;
+void main(){ float tot=uBr.x+uBr.y+uBr.z*.8,k=aS.w*tot,life=fract(uBr.w*(.62+.55*aS.x)+aS.y*7.31),h2=fract(aS.x*37.7),h3=fract(aS.z*53.1); vec3 o,v; if(k<uBr.x){ o=vec3(-.75,mix(.98,1.38,aS.z),mix(-.34,.40,h2)); v=vec3(1.25,-.20,.62); } else if(k<uBr.x+uBr.y){ o=vec3(.75,mix(.98,1.38,aS.z),mix(-.34,.40,h2)); v=vec3(-1.25,-.20,.62); } else { o=uHp+vec3(aS.z-.5,h2-.5,0.)*.13; v=vec3((aS.z-.5)*.8,-.30+h2*.5,1.55); }
+  float t=life*(.55+.5*h3); vec3 c=vec3(sin(t*9.+aS.x*40.),cos(t*8.+aS.z*40.),sin(t*7.+aS.y*40.))*.13*t; vec3 a=o+v*t+c-vec3(0.,.35*t*t,0.),b=a-v*.011; vec4 A=uCV*vec4(a,1.),B=uCV*vec4(b,1.); bool bad=A.w<.10||B.w<.10;
+  vec2 sa=A.xy/A.w*res.xy*.5,sb=B.xy/B.w*res.xy*.5,dl=sb-sa; float l=length(dl); vec2 tn=l>.001?dl/l:vec2(1.,0.),n=vec2(-tn.y,tn.x); float r=max((.0014+.0034*pow(h3,3.))*res.y/A.w,.85); vec2 q=vec2(float(gl_VertexID&1),float(gl_VertexID>>1)*2.-1.),s=mix(sa-tn*r,sb+tn*r,q.x)+n*q.y*r; vQ=vec2((q.x*(l+2.*r)-r)/r,q.y); float near=ss(.10,.34,A.w); vC=vec4(uLi*(1.3+.9*h2)*ss(0.,.08,life)*ss(1.,.7,life)*near*min(1.,3.*r/(l+2.*r)),l/r); gl_Position=bad?vec4(2.,2.,2.,1.):vec4(s/res.xy*2.,A.z/A.w,1.); }`,
+F_HEAD + `in vec2 vQ; in vec4 vC; out vec4 o; void main(){ float x=vQ.x<0.?vQ.x:max(0.,vQ.x-vC.w); float r=length(vec2(x,vQ.y)),a=max(0.,1.-r*r); a*=sqrt(a); o=vec4(vC.rgb*a,a*sat(dot(vC.rgb,vec3(.6)))); }`];
 SH.lay = [FULL.replace('DEPTH', '0.'), '#version 300 es\nprecision highp float; in vec2 vT; out vec4 o; uniform sampler2D uT; void main(){ o=texture(uT,vT); }'];
