@@ -10,7 +10,7 @@ function Slide(T) {
   for (let i = 1; i < n; i++) P[i] = min(P[i], sqrt(P[i - 1] * P[i - 1] + 2 * 2.0));
   // --- where it happens: [from, to, how hard it comes]
   const Z = k => { const i = T.zones.findIndex(z => z.kind === k); let a = 0; while (a < n && T.ZN[a] !== i) a++; let b = a; while (b < n && T.ZN[b] === i) b++; return [a, b]; };
-  const R = S.runs = []; if (T.far) { const r = rngOf(T.seed * 61 + 9); let s = 3150; while (s < n - 300) { const k = sm(3000, 11000, s), L = mix(430, 1000, k) * (.8 + r() * .5); R.push([s, min(n - 200, s + L), mix(.80, 1.10, k)]); s += L + mix(620, 130, k) * (.75 + r() * .5); } } else { const p = Z('pass'), h = Z('swing'), f = Z('forest'), e = Z('steep'), g = T.gal; R.push([0, min(p[1] - 55, 400), .74]); if (g) R.push([max(p[1] + 45, g[0] - 300), g[0] + 4, .92, 'gal']); R.push([h[0] + 70, h[1] - 90, .92]); const m = (T.meet || f[0]) + 190; R.push([m, min(m + 470, f[1] - 90), .90]); R.push([e[0] + 25, e[1] + 130, .98]); }
+  const R = S.runs = []; if (T.far) { for (const q of T.far.slides) if (q[0] < n - 400) R.push([q[0], min(n - 200, q[1]), q[2]]); } else { const p = Z('pass'), h = Z('swing'), f = Z('forest'), e = Z('steep'), g = T.gal; R.push([0, min(p[1] - 55, 400), .74]); if (g) R.push([max(p[1] + 45, g[0] - 300), g[0] + 4, .92, 'gal']); R.push([h[0] + 70, h[1] - 90, .92]); const m = (T.meet || f[0]) + 190; R.push([m, min(m + 470, f[1] - 90), .90]); R.push([e[0] + 25, e[1] + 130, .98]); }
   const upSide = s => -sign(T.at(T.SIDE, s) || 1);
   S.runAt = s => R.findIndex(r => s >= r[0] && s < r[1]);
   // put it where it belongs when a drive starts or starts again

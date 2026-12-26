@@ -11,7 +11,9 @@ const mix3 = (a, b, t) => [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2
 const hex = h => [h >> 16 & 255, h >> 8 & 255, h & 255].map(v => pow(v / 255, 2.2)); // sRGB to linear
 const rngOf = s => () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 const hash2 = (x, y) => { let h = Math.imul(x, 374761393) + Math.imul(y, 668265263) | 0; h = Math.imul(h ^ h >>> 13, 1274126177); return ((h ^ h >>> 16) >>> 0) / 4294967296; };
-const noise = (x, y) => { const i = floor(x), j = floor(y); let u = x - i, v = y - j; u = u * u * u * (u * (u * 6 - 15) + 10); v = v * v * v * (v * (v * 6 - 15) + 10); return mix(mix(hash2(i, j), hash2(i + 1, j), u), mix(hash2(i, j + 1), hash2(i + 1, j + 1), u), v); };
+const noise = (x, y) => { // the same corners as hash2, worked out together, because the whole mountain is made of this
+  const i = floor(x), j = floor(y); let u = x - i, v = y - j; u = u * u * u * (u * (u * 6 - 15) + 10); v = v * v * v * (v * (v * 6 - 15) + 10); const a = Math.imul(i, 374761393), b = Math.imul(j, 668265263), a1 = a + 374761393 | 0, b1 = b + 668265263 | 0; let p = a + b | 0, q = a1 + b | 0, r = a + b1 | 0, s = a1 + b1 | 0;
+  p = Math.imul(p ^ p >>> 13, 1274126177); q = Math.imul(q ^ q >>> 13, 1274126177); r = Math.imul(r ^ r >>> 13, 1274126177); s = Math.imul(s ^ s >>> 13, 1274126177); p = (p ^ p >>> 16) >>> 0; q = (q ^ q >>> 16) >>> 0; r = (r ^ r >>> 16) >>> 0; s = (s ^ s >>> 16) >>> 0; const t = p + (q - p) * u; return (t + (r + (s - r) * u - t) * v) / 4294967296; };
 const fbm = (x, y, o = 4) => { let a = .5, s = 0, n = 0; for (let i = 0; i < o; i++) { s += a * noise(x, y); n += a; a *= .5; const t = x * 1.6 - y * 1.2; y = x * 1.2 + y * 1.6 + 7.3; x = t + 3.1; } return s / n; };
 const ridge = (x, y, o = 5) => { let a = .5, s = 0, n = 0, w = 1; for (let i = 0; i < o; i++) { let r = 1 - abs(noise(x, y) * 2 - 1); r *= r; s += a * r * w; n += a; w = cl(r * 1.6); a *= .5; const t = x * 1.6 - y * 1.2; y = x * 1.2 + y * 1.6 + 5.7; x = t + 1.9; } return s / n; };
 

@@ -15,8 +15,10 @@ const ZONES = [
   { name: 'The Valley', kind: 'valley', drop: 26, slope: .085, grade: .042, legs: [9e3], wig: [20, 1], half: 3.8, cut: .4, fill: .4, storm: .42, trees: .35, rail: 0, crest: 0 }
 ];
 
-function Road(seed = 1, wx = {}, zones = ZONES) { // wx: the weather. ice, deep, storm: how much of each, 1 is ordinary
-  const T = this, rnd = rngOf(seed * 977 + 13), off = seed * 41.3, A = wx.far; T.far = A || null; // far: curves along an endless road
+function Road(...a) { const it = roadJob(this, ...a); while (!it.next().done); }
+// the same work a slice at a time: every yield is a place to stop for this frame
+function* roadJob(T, seed = 1, wx = {}, zones = ZONES) { // wx: the weather. ice, deep, storm: how much of each, 1 is ordinary
+  const rnd = rngOf(seed * 977 + 13), off = seed * 41.3, A = wx.far; T.far = A || null; // far: curves along an endless road
   T.seed = seed; T.zones = zones;
 
   // --- the bare mountain. w is how far down the fall line you are
@@ -53,7 +55,7 @@ function Road(seed = 1, wx = {}, zones = ZONES) { // wx: the weather. ice, deep,
   const grad = (px, pz) => { const e = 9; return [(T.M(px + e, pz) - T.M(px - e, pz)) / (2 * e), (T.M(px, pz + e) - T.M(px, pz - e)) / (2 * e)]; };
   const maxLen = A ? 40000 : 9000, HPR = T.HPR = []; let tight = 0, hpn = 0, sw = 0, swp = 0;
   for (let s = 0; s < maxLen; s++) {
-    const w = -z, q = max(zi, zoneAt(w)), zn = zones[q];
+    if (s % 50 === 49) yield; const w = -z, q = max(zi, zoneAt(w)), zn = zones[q];
     if (w > edges[edges.length - 1] - 6) break;
     if (q !== zi) { zi = q; legI = 0; leg = zn.kind === 'hairpin' ? zn.legs[0] * .5 : 0; }
     X.push(x); Z.push(z); H.push(h); K.push(k); ZN.push(q); HP.push(turning > 0 ? 1 : 0);
@@ -81,54 +83,57 @@ function Road(seed = 1, wx = {}, zones = ZONES) { // wx: the weather. ice, deep,
   T.X = F(X); T.Z = F(Z); T.H = F(H); T.K = F(K); T.ZN = Uint8Array.from(ZN); T.HP = Uint8Array.from(HP);
   T.at = (A, s) => { s = cl(s, 0, n - 1.001); const i = floor(s); return mix(A[i], A[i + 1], s - i); };
 
+  if (wx.probe) return; // only wanted to know how it winds
+
   // the bends, one by one: from, to, which way (+1 right), tightest radius, how far round
   T.bends = []; { let a = -1, p = 0, g = 0; const end = b => { if (a >= 0 && abs(g) > .30) T.bends.push({ a, b, dir: sign(p), R: 1 / abs(p), ang: abs(g) }); a = -1; g = 0; p = 0; }; for (let i = 2; i < n - 30; i++) { const k = K[i]; if (abs(k) > .0036) { if (a >= 0 && k * p < 0) end(i); if (a < 0) a = i; if (abs(k) > abs(p)) p = k; g += k; } else if (a >= 0) end(i); } }
 
   // --- its height: follow the ground, but never steeper than a road can be
   const raw = new Float32Array(n), Y = T.Y = new Float32Array(n), G = T.G = new Float32Array(n);
-  for (let i = 0; i < n; i++) raw[i] = T.M(X[i], Z[i]);
+  for (let i = 0; i < n; i++) { raw[i] = T.M(X[i], Z[i]); if (i % 900 === 899) yield; }
   { const gm = i => (zones[ZN[i]].grade * 1.32 + .012) * (HP[i] ? 1.25 : 1), a = new Float32Array(n), b = new Float32Array(n);
-    a[0] = raw[0]; for (let i = 1; i < n; i++) a[i] = cl(raw[i], a[i - 1] - gm(i), a[i - 1] - .004);
-    b[n - 1] = raw[n - 1]; for (let i = n - 2; i >= 0; i--) b[i] = cl(raw[i], b[i + 1] + .004, b[i + 1] + gm(i));
+    yield; a[0] = raw[0]; for (let i = 1; i < n; i++) a[i] = cl(raw[i], a[i - 1] - gm(i), a[i - 1] - .004);
+    yield; b[n - 1] = raw[n - 1]; for (let i = n - 2; i >= 0; i--) b[i] = cl(raw[i], b[i + 1] + .004, b[i + 1] + gm(i));
     for (let i = 0; i < n; i++) Y[i] = (a[i] + b[i]) / 2;
-    for (let p = 0; p < 4; p++) { const c = Float32Array.from(Y), r = 9; for (let i = 0; i < n; i++) { let v = 0, m = 0; for (let j = max(0, i - r); j <= min(n - 1, i + r); j++) { v += c[j]; m++; } Y[i] = v / m; } }
+    for (let p = 0; p < 4; p++) { const c = Float32Array.from(Y), r = 9; for (let i = 0; i < n; i++) { let v = 0, m = 0; for (let j = max(0, i - r); j <= min(n - 1, i + r); j++) { v += c[j]; m++; } Y[i] = v / m; if (i % 5000 === 4999) yield; } }
     // crests: the road humps over each shoulder where it runs straight, and a quick car goes light
     T.crests = []; { const r = rngOf(seed * 41 + 2); let last = 130; for (let i = 190; i < n - 500; i += 5) { const c = zones[ZN[i]].crest || 0; if (!c || i - last < 150 + 170 * r() / c) continue; let q = 0; for (let j = -40; j < 90; j += 5) q = max(q, abs(K[cl(i + j, 0, n - 1)])); if (q > .0058) continue; const L = 62 + r() * 26, hh = (1.0 + .75 * r()) * min(1, .55 + .5 * c); T.crests.push(i); for (let j = -L / 2 | 0; j <= L / 2; j++) { const e = cl(i + j, 0, n - 1); Y[e] += hh * (.5 + .5 * cos(j / L * TAU)); } last = i; } }
-    for (let i = 0; i < n; i++) Y[i] += (noise(i / 31, seed) - .5) * .30 + (noise(i / 12, seed + 5) - .5) * .07; // frost heave
+    yield; for (let i = 0; i < n; i++) { Y[i] += (noise(i / 31, seed) - .5) * .30 + (noise(i / 12, seed + 5) - .5) * .07; if (i % 2500 === 2499) yield; } // frost heave
   }
-  for (let i = 1; i < n - 1; i++) G[i] = (Y[i + 1] - Y[i - 1]) / 2; G[0] = G[1]; G[n - 1] = G[n - 2];
+  yield; for (let i = 1; i < n - 1; i++) G[i] = (Y[i + 1] - Y[i - 1]) / 2; G[0] = G[1]; G[n - 1] = G[n - 2];
   const DEV = new Float32Array(n); for (let i = 0; i < n; i++) DEV[i] = Y[i] - raw[i];
   T.DEV = DEV;
 
   // --- things that change along the road
   const zb = k => { const a = new Float32Array(n); for (let i = 0; i < n; i++) a[i] = zones[ZN[i]][k]; for (let p = 0; p < 2; p++) { const c = Float32Array.from(a), r = 14; let v = 0, m = 0; for (let i = -r; i < n; i++) { if (i + r < n) { v += c[i + r]; m++; } if (i - r - 1 >= 0) { v -= c[i - r - 1]; m--; } if (i >= 0) a[i] = v / m; } } return a; };
-  T.HW = zb('half'); T.CUT = zb('cut'); T.FILL = zb('fill'); T.STORM = zb('storm'); T.TREES = zb('trees');
-  for (let i = 0; i < n; i++) { T.HW[i] += abs(K[i]) > .03 ? 0 : (noise(i / 60, seed + 21) - .5) * .5; if (HP[i]) for (let j = -10; j <= 10; j++) { const q = cl(i + j, 0, n - 1); T.HW[q] = max(T.HW[q], zones[ZN[i]].half + 2.3 * sm(11, 2, abs(j))); } }
-  // where the snow plough will be met: a straight stretch in the forest, opened out so that two can pass
+  yield; T.HW = zb('half'); yield; T.CUT = zb('cut'); yield; T.FILL = zb('fill'); yield; T.STORM = zb('storm'); yield; T.TREES = zb('trees'); yield;
+  for (let i = 0; i < n; i++) { T.HW[i] += abs(K[i]) > .03 ? 0 : (noise(i / 60, seed + 21) - .5) * .5; if (HP[i]) for (let j = -10; j <= 10; j++) { const q = cl(i + j, 0, n - 1); T.HW[q] = max(T.HW[q], zones[ZN[i]].half + 2.3 * sm(11, 2, abs(j))); } if (i % 2500 === 2499) yield; }
+  yield; // where the snow plough will be met: a straight stretch in the forest, opened out so that two can pass
   T.meet = 0; for (let s = A ? A.meet : n * .40 | 0; s < n - 700; s++) { let k = 0; for (let j = -115; j < 50; j += 5) k = max(k, abs(K[cl(s + j, 0, n - 1)])); if (zones[ZN[s]].kind === 'forest' && k < .0062 && !T.crests.some(c => c > s - 130 && c < s + 40)) { T.meet = s + 25; break; } }
   if (T.meet) for (let i = max(0, T.meet - 60); i < min(n, T.meet + 190); i++) T.HW[i] += .75 * sm(60, 35, abs(i - T.meet - 65) - 65);
-  T.BANK = new Float32Array(n); for (let i = 0; i < n; i++) { const q = HP[i] ? .135 : .08; T.BANK[i] = cl(K[i] * (HP[i] ? 3.4 : 6.5), -q, q); }
-  { const c = Float32Array.from(T.BANK); for (let i = 0; i < n; i++) { let v = 0, m = 0; for (let j = max(0, i - 11); j <= min(n - 1, i + 11); j++) { v += c[j]; m++; } T.BANK[i] = v / m; } }
-  // which side the mountain falls away on: +1 right, -1 left, and how far
-  T.SIDE = new Float32Array(n); for (let i = 0; i < n; i++) { const c = cos(H[i]), s = sin(H[i]), e = 11; T.SIDE[i] = (T.M(X[i] - c * e, Z[i] - s * e) - T.M(X[i] + c * e, Z[i] + s * e)) / (2 * e); }
+  yield; T.BANK = new Float32Array(n); for (let i = 0; i < n; i++) { const q = HP[i] ? .135 : .08; T.BANK[i] = cl(K[i] * (HP[i] ? 3.4 : 6.5), -q, q); }
+  yield; { const c = Float32Array.from(T.BANK); for (let i = 0; i < n; i++) { let v = 0, m = 0; for (let j = max(0, i - 11); j <= min(n - 1, i + 11); j++) { v += c[j]; m++; } T.BANK[i] = v / m; if (i % 4000 === 3999) yield; } }
+  yield; // which side the mountain falls away on: +1 right, -1 left, and how far
+  T.SIDE = new Float32Array(n); for (let i = 0; i < n; i++) { const c = cos(H[i]), s = sin(H[i]), e = 11; T.SIDE[i] = (T.M(X[i] - c * e, Z[i] - s * e) - T.M(X[i] + c * e, Z[i] + s * e)) / (2 * e); if (i % 600 === 599) yield; }
 
   for (let i = 0; i < n; i++) T.STORM[i] = A ? A.storm(i) * mix(1, T.STORM[i] / .66, .30) : min(1.15, T.STORM[i] * (wx.storm === undefined ? 1 : wx.storm));
   // an avalanche gallery: a concrete roof over the road where the cliff sheds its snow. The straightest 55 metres of the Balcony
   T.gal = null; { let b = .035; for (let i = 20; i < n - 80; i += 3) { if (zones[ZN[i]].kind !== 'cliff' || zones[ZN[i + 55]].kind !== 'cliff' || i < 560) continue; let k = 0, m = 9; for (let j = -4; j < 60; j += 3) { k = max(k, abs(K[i + j])); m = min(m, abs(T.SIDE[i + j])); } if (m > .3 && k < b) { b = k; T.gal = [i, i + 55, T.SIDE[i + 25] > 0 ? 1 : -1]; } } }
   T.roofed = s => T.gal ? sm(T.gal[0] - 3, T.gal[0] + 5, s) * sm(T.gal[1] + 3, T.gal[1] - 5, s) : 0;
+  yield; let DEAL = A ? { ice: new Float32Array(n), soft: new Float32Array(n) } : null;
   // --- what lies on the road. 0 to 1 each: ice, bare wet tarmac, deep loose snow, slush
   const patch = (f, sd, a, b) => s => sm(a, b, noise(s / f, seed * 3 + sd));
   const kind = s => zones[T.ZN[cl(s | 0, 0, n - 1)]].kind;
   // the turns are gritted, as they are on any road that has to stay open: sand on the snow, and no bare ice
   const GR = T.GRIT = new Float32Array(n); for (let i = 0; i < n; i++) if (HP[i]) for (let j = -26; j <= 16; j++) { const q = cl(i + j, 0, n - 1); GR[q] = max(GR[q], (HPR[i] > 29 && HPR[i] < 37 ? .22 : 1) * (j < 0 ? sm(-26, -12, j) : sm(16, 6, j))); }
-  if (A) for (let i = 0; i < n; i++) GR[i] *= A.grit(i); T.grit = s => T.at(GR, s);
+  T.grit = s => T.at(GR, s);
   // ice lies where the road runs straight on after it, never just before you have to turn: it is there to be crossed at speed
   const FL = new Float32Array(n); for (let i = 0; i < n; i++) { let k = 0; for (let j = -6; j <= 60; j += 3) k = max(k, abs(K[cl(i + j, 0, n - 1)])); FL[i] = 1 - sm(.0045, .0080, k); } { const c = Float32Array.from(FL); for (let i = 0; i < n; i++) { let v = 0, m = 0; for (let j = max(0, i - 5); j <= min(n - 1, i + 5); j++) { v += c[j]; m++; } FL[i] = v / m; } }
   const iceN = patch(27, 60, .66, .78), bareN = patch(46, 70, .60, .80), deepN = patch(38, 80, .62, .80);
   const icy = A ? A.ice : () => wx.ice || 1;
-  T.ice = s => { const q = kind(s); return s < 90 ? 0 : (1 - T.roofed(s)) * (1 - T.grit(s)) * (icy(s) > 1.8 ? mix(T.at(FL, s), 1, min(.7, icy(s) - 1.8)) : T.at(FL, s)) * min(1, icy(s)) * (icy(s) > 1 ? sm(.66 - (icy(s) - 1) * .3, .78 - (icy(s) - 1) * .3, noise(s / 27, seed * 3 + 60)) : iceN(s)) * (q === 'pass' ? .35 : q === 'cliff' ? .9 : q === 'steep' ? 1 : q === 'forest' ? .8 : q === 'hairpin' ? .8 * (T.HP[s | 0] ? .3 : 1) : .3); };
+  T.ice = A ? s => T.at(DEAL.ice, s) * (1 - T.roofed(s)) : s => { const q = kind(s); return s < 90 ? 0 : (1 - T.roofed(s)) * (1 - T.grit(s)) * (icy(s) > 1.8 ? mix(T.at(FL, s), 1, min(.7, icy(s) - 1.8)) : T.at(FL, s)) * min(1, icy(s)) * (icy(s) > 1 ? sm(.66 - (icy(s) - 1) * .3, .78 - (icy(s) - 1) * .3, noise(s / 27, seed * 3 + 60)) : iceN(s)) * (q === 'pass' ? .35 : q === 'cliff' ? .9 : q === 'steep' ? 1 : q === 'forest' ? .8 : q === 'hairpin' ? .8 * (T.HP[s | 0] ? .3 : 1) : .3); };
   T.bare = s => { const q = kind(s); return max(T.roofed(s) * 1.5, q === 'valley' ? sm(0, 160, s - T.valley) * .9 : 0, bareN(s) * (q === 'cliff' || q === 'steep' ? .75 : q === 'forest' ? .35 : .15) * (A ? sm(9000, 5000, s) : 1), A ? A.bare(s) : 0) * (1 - T.ice(s)); };
-  T.deep = s => { const q = kind(s); return (1 - T.roofed(s)) * min(1.6, A ? A.deep(s) : wx.deep === undefined ? 1 : wx.deep) * deepN(s) * (q === 'pass' ? 1 : q === 'forest' ? .5 : q === 'swing' ? .45 : q === 'cliff' ? .3 : .2) * (1 - T.ice(s)) * (1 - .8 * T.grit(s)); };
+  T.deep = A ? s => (1 - T.roofed(s)) * min(1.6, A.deep(s)) * T.at(DEAL.soft, s) * (1 - T.ice(s)) : s => { const q = kind(s); return (1 - T.roofed(s)) * min(1.6, A ? A.deep(s) : wx.deep === undefined ? 1 : wx.deep) * deepN(s) * (q === 'pass' ? 1 : q === 'forest' ? .5 : q === 'swing' ? .45 : q === 'cliff' ? .3 : .2) * (1 - T.ice(s)) * (1 - .8 * T.grit(s)); };
   T.valley = 0; for (let i = 0; i < n; i++) if (zones[ZN[i]].kind === 'valley') { T.valley = i; break; } if (A) T.valley = n - 60;
 
   // --- tongues of old slides that have come down on to the road from above, half across it: drive round
@@ -139,18 +144,19 @@ function Road(seed = 1, wx = {}, zones = ZONES) { // wx: the weather. ice, deep,
 
   // --- the gaps: places with nothing to stop the wind, where it comes across the road in long gusts you can watch arriving.
   // to: which way it pushes, +1 right. On a road with a drop it always blows up from the valley, so it pushes you at the hill and not over the edge
-  T.wild = A ? A.wild : () => wx.wild === undefined ? 0 : wx.wild; T.gaps = []; if (A || wx.wild) { const r = rngOf(seed * 7 + 90), want = { pass: 2, cliff: 2, swing: 1, forest: 0, steep: 1, valley: 1 }, had = {}; let last = 60; for (let s = 150; s < T.valley + 300 && s < n - 200; s += 3) { const zk = zones[ZN[s]].kind; if (T.wild(s) < .3) continue; if (!A && (had[zk] || 0) >= want[zk] || !want[zk] || s - last < (A ? 420 - 120 * T.wild(s) : 210) || zones[ZN[s + 62]].kind !== zk) continue; let bad = 0; for (let j = -34; j < 80 && !bad; j += 3) { const q = cl(s + j, 0, n - 1); if (abs(K[q]) > .019 || HP[q] || T.roofed(q) > 0 || T.ice(q) > .4 && j > -5 && j < 66) bad = 1; } if (bad) continue; const drop = abs(T.SIDE[s + 30]); T.gaps.push({ s0: s, s1: s + 62, to: drop > .16 ? -sign(T.SIDE[s + 30]) : r() < .5 ? 1 : -1, t: r() * 7 }); had[zk] = (had[zk] || 0) + 1; last = s + 62; } }
+  T.wild = A ? A.wild : () => wx.wild === undefined ? 0 : wx.wild; T.gaps = []; if (!A && wx.wild) { const r = rngOf(seed * 7 + 90), want = { pass: 2, cliff: 2, swing: 1, forest: 0, steep: 1, valley: 1 }, had = {}; let last = 60; for (let s = 150; s < T.valley + 300 && s < n - 200; s += 3) { const zk = zones[ZN[s]].kind; if (T.wild(s) < .3) continue; if (!A && (had[zk] || 0) >= want[zk] || !want[zk] || s - last < (A ? 420 - 120 * T.wild(s) : 210) || zones[ZN[s + 62]].kind !== zk) continue; let bad = 0; for (let j = -34; j < 80 && !bad; j += 3) { const q = cl(s + j, 0, n - 1); if (abs(K[q]) > .019 || HP[q] || T.roofed(q) > 0 || T.ice(q) > .4 && j > -5 && j < 66) bad = 1; } if (bad) continue; const drop = abs(T.SIDE[s + 30]); T.gaps.push({ s0: s, s1: s + 62, to: drop > .16 ? -sign(T.SIDE[s + 30]) : r() < .5 ? 1 : -1, t: r() * 7 }); had[zk] = (had[zk] || 0) + 1; last = s + 62; } }
   T.gapNear = s => { let b = null, d = 1e9; for (const g of T.gaps) { const e = s < g.s0 ? g.s0 - s : s > g.s1 ? (s - g.s1) * 1.6 : 0; if (e < d) { d = e; b = g; } } return b; };
   T.inGap = (g, s) => sm(g.s0 - 6, g.s0 + 8, s) * sm(g.s1 + 6, g.s1 - 8, s);
   // how open the road is to the wind, 0 to 1
   const OPEN = { pass: .62, cliff: .40, swing: .38, forest: .10, steep: .30, valley: .34 }; T.open = s => { const g = T.gapNear(s); return max(OPEN[zones[ZN[cl(s | 0, 0, n - 1)]].kind] * (1 - T.roofed(s)), g ? T.inGap(g, s) : 0); };
 
   // --- drifts: the same wind drops its snow in the lee of the banks, in tongues that reach across the road. Around one or through it
-  T.drifts = []; const DI = new Int16Array(n).fill(-1); if (A || wx.wild) { const r = rngOf(seed * 23 + 8); let s = 118; while (s < T.valley + (A ? 420 : 0) && s < n - 160) { const op = min(1.4, T.open(s) * T.wild(s) * (wx.deep > 1 ? 1.35 : 1)); s += 5; if (r() > op * .34) continue; let bad = T.slumpNear(s, 27) || T.roofed(s - 12) > 0 || T.roofed(s + 12) > 0 || T.meet && abs(s - T.meet) < 60 ? 1 : 0; for (let j = -24; j < 16 && !bad; j += 4) { const q = cl(s + j, 0, n - 1); if (HP[q] || abs(K[q]) > .030 || T.ice(q) > .35) bad = 1; } if (bad) continue; const g = T.gapNear(s), ing = g && T.inGap(g, s) > 0, to = ing ? g.to : abs(T.SIDE[s]) > .16 ? -sign(T.SIDE[s]) : noise(s / 240, seed + 60) < .5 ? 1 : -1, big = r(), full = big > .86 && r() < .5; T.drifts.push({ s, side: -to, h: full ? .13 + r() * .06 : .14 + big * .20, l: 2.6 + r() * 2.4 + big * 1.4, reach: full ? 1.2 : .34 + r() * .30, k: (r() - .5) * .7 }); s += mix(46, 17, min(1, op)) + r() * 16; } T.drifts.forEach((d, i) => { for (let q = max(0, floor(d.s - 9)); q <= min(n - 1, d.s + 9); q++) DI[q] = i; }); }
+  T.drifts = []; const DI = new Int16Array(n).fill(-1), into = (s, r) => T.gapNear(s) && T.inGap(T.gapNear(s), s) > 0 ? T.gapNear(s).to : abs(T.SIDE[s]) > .16 ? -sign(T.SIDE[s]) : noise(s / 240, seed + 60) < .5 ? 1 : -1;
+  if (!A && wx.wild) { const r = rngOf(seed * 23 + 8); let s = 118; while (s < T.valley + (A ? 420 : 0) && s < n - 160) { const op = min(1.4, T.open(s) * T.wild(s) * (wx.deep > 1 ? 1.35 : 1)); s += 5; if (r() > op * .34) continue; let bad = T.slumpNear(s, 27) || T.roofed(s - 12) > 0 || T.roofed(s + 12) > 0 || T.meet && abs(s - T.meet) < 60 ? 1 : 0; for (let j = -24; j < 16 && !bad; j += 4) { const q = cl(s + j, 0, n - 1); if (HP[q] || abs(K[q]) > .030 || T.ice(q) > .35) bad = 1; } if (bad) continue; const g = T.gapNear(s), ing = g && T.inGap(g, s) > 0, to = ing ? g.to : abs(T.SIDE[s]) > .16 ? -sign(T.SIDE[s]) : noise(s / 240, seed + 60) < .5 ? 1 : -1, big = r(), full = big > .86 && r() < .5; T.drifts.push({ s, side: -to, h: full ? .13 + r() * .06 : .14 + big * .20, l: 2.6 + r() * 2.4 + big * 1.4, reach: full ? 1.2 : .34 + r() * .30, k: (r() - .5) * .7 }); s += mix(46, 17, min(1, op)) + r() * 16; } T.drifts.forEach((d, i) => { for (let q = max(0, floor(d.s - 9)); q <= min(n - 1, d.s + 9); q++) DI[q] = i; }); }
   T.driftAt = s => { const i = DI[cl(s | 0, 0, n - 1)]; return i < 0 ? null : T.drifts[i]; };
   T.drift = (s, u) => { const d = T.driftAt(s); if (!d) return 0; const hw = T.at(T.HW, s), a = u * d.side, tip = hw - d.reach * 2 * hw, k = (s - d.s - (hw - a) * d.k) / (d.l * mix(.45, 1, sm(tip, hw, a))); if (abs(k) > 1.25) return 0; const e = a - tip + (noise(s * .7, d.s) - .5) * .8, f = sm(0, 1.9, e) * mix(.72, 1.15, sm(tip, hw, a)) * (k < 0 ? sm(-1.2, -.1, k) : sm(1.2, .35, k)); return f <= 0 ? 0 : d.h * f * (1 + .22 * (noise(s / .9, u / 2.2 + d.s) - .5)); };
 
-  // --- finding the road from any place
+  yield; // --- finding the road from any place
   const CS = 16, grid = new Map(), key = (a, b) => (a + 2048) * 4096 + b + 2048;
   for (let i = 0; i < n; i += 2) { const q = key(floor(X[i] / CS), floor(Z[i] / CS)); let g = grid.get(q); if (!g) grid.set(q, g = []); g.push(i); }
   const lists = new Map(); // what lies round each square, looked up once
@@ -205,5 +211,8 @@ function Road(seed = 1, wx = {}, zones = ZONES) { // wx: the weather. ice, deep,
   const LQ = {};
   T.height = (px, pz, guess) => { T.locate(px, pz, guess, LQ); const s = LQ.s, u = LQ.u; if (abs(u) < T.at(T.HW, s) + 1.4 && s > 2 && s < n - 4 && abs(s - guess) < 9) return T.level(s, u) + T.top(s, u); return T.ground(px, pz); };
   T.pos = (s, u = 0) => { const hh = T.at(T.H, s), px = T.at(T.X, s) + cos(hh) * u, pz = T.at(T.Z, s) + sin(hh) * u; return [px, T.ground(px, pz), pz]; };
-  T.bounds = [min(...X.map(v => v)), max(...X), min(...Z), max(...Z)];
+  // on the road with no end all of this is dealt out from a recipe instead, once the road itself is known
+  yield; if (A) { DEAL = yield* A.plan(T); const r = rngOf(A.run * 23 + 8); for (const s of DEAL.gusts) T.gaps.push({ s0: s, s1: s + 62, to: abs(T.SIDE[s + 30]) > .16 ? -sign(T.SIDE[s + 30]) : r() < .5 ? 1 : -1, t: r() * 7 });
+    for (const s of DEAL.drifts) { const big = r(), full = big > .86 && r() < .5; T.drifts.push({ s, side: -into(s), h: full ? .13 + r() * .06 : .14 + big * .20, l: 2.6 + r() * 2.4 + big * 1.4, reach: full ? 1.2 : .34 + r() * .30, k: (r() - .5) * .7 }); } T.drifts.forEach((d, i) => { for (let q = max(0, floor(d.s - 9)); q <= min(n - 1, d.s + 9); q++) DI[q] = i; }); T.sites = DEAL.sites; T.owed = DEAL.left; }
+  { let a = 1e9, b = -1e9, c = 1e9, d = -1e9; for (let i = 0; i < n; i++) { a = min(a, X[i]); b = max(b, X[i]); c = min(c, Z[i]); d = max(d, Z[i]); } T.bounds = [a, b, c, d]; }
 }

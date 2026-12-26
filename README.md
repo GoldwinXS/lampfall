@@ -9,7 +9,7 @@ You're at the top of a closed mountain pass, it's snowing hard, and the slope ab
 ## Two ways to play
 
 - **To the village:** a drive with an end, on three roads: dusk storm, moonlit ice and dawn blizzard. Go off the road and you start again a short way back.
-- **Into the storm:** a road with no end, new every day. It starts dry on a clear evening and gets worse with every kilometre. One crash ends the run.
+- **Into the storm:** a road with no end, new every run but always made to the same recipe, so distances can be compared. It starts dry under a clear sky and gets worse with every kilometre, with a few calm stretches to breathe in. One crash ends the run.
 
 Pick a station wagon, a sports car or a pickup truck. The sports car is quickest on bare road, the pickup is best in deep snow, and the wagon is the easiest to keep on the road.
 
